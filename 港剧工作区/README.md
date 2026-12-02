@@ -7,7 +7,7 @@
 | 路径 | 内容 | 谁生成 |
 |---|---|---|
 | `<tag>/` | 每个片源一个工作目录：`lines.json`（OCR cues）、`画面真值.md`（抄字账本）、`疑点清单.md`、`judge_*.txt`、`fix*.py`、`final.json`、`audit/`（拼图） | 流水线各步骤 |
-| `models/cht_rec.onnx` | 繁体 OCR rec 权重（约 10MB，自行准备，不入库） | 人工放置 |
+| `models/cht_rec.onnx` | 繁体 OCR rec 权重（11MB，**已随仓库分发**；上游 PaddleOCR `chinese_cht_PP-OCRv3_rec`，Apache-2.0） | 已入库 |
 | `quirks_global.json` | 全局易错字账本：`{"merged": {src: tgt}, "by_ep": {...}}`，triage/check_truth 读它做归一 | `mine_quirks.py` |
 | `GPU占用.md` | 多工具协作时的 GPU 占用锁（可选） | 人工维护 |
 

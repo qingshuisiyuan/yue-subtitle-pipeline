@@ -13,9 +13,13 @@ __pycache__/
 *.srt
 *.ssa
 
-# 片源工作区与模型（本地数据）
-港剧工作区/*/
-港剧工作区/models/
+# 片源工作区（本地数据）
+港剧工作区/*
+!港剧工作区/README.md
+!港剧工作区/quirks_global.json
+!港剧工作区/models/
+港剧工作区/models/*
+!港剧工作区/models/cht_rec.onnx
 成品粤语字幕/
 已完成/
 进行中/

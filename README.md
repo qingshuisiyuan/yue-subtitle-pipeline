@@ -62,7 +62,10 @@ python 环境自检.py
 | 模型 | 用途 | 放置位置 |
 |---|---|---|
 | [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | 本地粤语听写（只取字补虚词） | 本地目录，环境变量 `QWEN_ASR_MODEL` 指向 |
-| 繁体 OCR rec 模型 | `cht_rec.onnx`，RapidOCR 繁体识别权重 | `港剧工作区/models/cht_rec.onnx` |
+| 繁体 OCR rec 模型 | `cht_rec.onnx`（PaddleOCR `chinese_cht_PP-OCRv3_rec` ONNX 转换版） | **已随仓库分发** `港剧工作区/models/cht_rec.onnx` |
+
+> `cht_rec.onnx` 上游为 PaddleOCR/RapidOCR，Apache-2.0 许可证，可再分发；
+> 大模型（如 Qwen3-ASR，约 3GB）不入库，按上表自行下载。
 
 ### 3. 登记片源（只改配置，不改脚本）
 
@@ -122,7 +125,7 @@ $PY _work/tv/eprun.py <tag> deliver                  # 验收+交付
 │   └── screenshot.png
 └── 港剧工作区/
     ├── quirks_global.json     # 全局易错字账本（mine_quirks.py 产出）
-    └── models/                # 放 cht_rec.onnx（自行准备，不入库）
+    └── models/                # cht_rec.onnx 繁体 OCR 权重（Apache-2.0，已入库）
 ```
 
 ## 文档
@@ -145,6 +148,6 @@ $PY _work/tv/eprun.py <tag> deliver                  # 验收+交付
 
 ## 声明
 
-- 本仓库只包含**代码与文档**，不含任何影视视频、字幕数据或 OCR 模型文件。
+- 本仓库只包含**代码、文档与繁体 OCR 权重**（`cht_rec.onnx`，Apache-2.0），不含任何影视视频或字幕数据。
 - 演示截图仅用于展示处理效果，画面版权归原片方所有。
 - 请仅对**你拥有相应权利的片源**使用本流水线；仅供个人学习与研究。
