@@ -65,18 +65,21 @@ cd yue-subtitle-pipeline
 ## 流水线总览
 
 ```mermaid
-flowchart LR
-  A[片源 mkv/mp4] --> B[tv_ocr 硬字幕 OCR\n字幕带检测·多帧投票]
-  A --> C[tv_asr_win 本地 ASR\nQwen3-ASR 只补虚词]
-  B --> D[eprun fuse\nOCR 融合 + 初步粤拼]
-  D --> E[eprun win\nASR 补虚词 + 证据包]
-  E --> F[eprun triage\n分诊 + 抽帧拼图]
-  F --> G["抄字 agent ×N\n照拼图写画面真值账本"]
-  G --> H[eprun truth\n合并账本 + 三向比对\n切疑点 + 判稿输入]
-  H --> I[zoom agent\n疑难字放大核对]
-  I --> J["判稿 agent ×N\n写 fixN.py 修正"]
-  J --> K[eprun final\napply_fix→annotate\n三道关→lint→ASS]
-  K --> L[eprun build\ndeliver\n两版 MP4 + 验收]
+flowchart TB
+  subgraph S1["① 本地听写（GPU 串行：OCR 与 ASR 绝不同时跑）"]
+    direction LR
+    A[片源<br>mkv/mp4] --> B[tv_ocr<br>硬字幕 OCR] --> C[eprun fuse<br>OCR 融合+粤拼] --> D[eprun win<br>ASR 补虚词]
+  end
+  subgraph S2["② Agent 四阶段定稿（多智能体并行）"]
+    direction LR
+    E[eprun triage<br>分诊+拼图] --> F["抄字 agent ×N<br>画面真值账本"] --> G["zoom agent<br>疑难字放大核对"] --> H["判稿 agent ×N<br>写 fixN.py"]
+  end
+  subgraph S3["③ 质检交付（三道关清零才交付）"]
+    direction LR
+    I[eprun final<br>三道关+lint→ASS] --> J[eprun build<br>两版 MP4] --> K[eprun deliver<br>验收交付]
+  end
+  D --> E
+  H --> I
 ```
 
 **质量三道关**（交付前必须全部清零）：
