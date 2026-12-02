@@ -49,13 +49,12 @@ cd yue-subtitle-pipeline
 最后跑 python 环境自检.py，把 ALL READY 清单给我看，有 FAIL 就继续修到全过。
 ```
 
-**3. 第二句话：指定视频立刻开工**（替换尖括号内容）
+**3. 第二句话：指定视频立刻开工**（agent 自动判断字幕类型、选对 SOP）
 
 ```text
-片源：<视频路径>，tag：<名字>。按 _work/tv/README.md 的流程把它做成四层注音字幕：
-字幕带位置自己抽帧量、登记到 _work/tv/src_config.py，跑完
-OCR→fuse→win→skip→triage→抄字→truth→zoom→判稿→final→build→deliver，
-交付广拼/粤拼两版 ASS+MP4，final_lint ERROR=0、check_truth 错音/字数=0 才算完成。
+片源：<视频路径>，tag：<名字>。抽帧判断源片硬字幕类型，按对应 SOP 做完并交付：
+粤语粤字源片 → docs/SOP1_粤字转拼音.md；普通话中字源片 → docs/SOP2_中字转拼音.md。
+交付广拼/粤拼两版 ASS+MP4，质量闸门全清零才算完成。
 ```
 
 **4. agent 接管后的协作纪律**（已固化在 [AGENTS.md](AGENTS.md)，agent 会自动遵守）：
@@ -122,6 +121,8 @@ $PY _work/tv/eprun.py <tag> deliver                # 验收+交付
 ├── AGENTS.md                  # AI agent 工作区常驻指令（铁律 + 派工纪律，模板）
 ├── setup_env.py               # 一键配置：依赖/ffmpeg/ASR 模型 + 环境自检
 ├── 环境自检.py                 # 一键环境自检
+├── auto_sub.py / check_av.py  # SOP2 听写管线：草稿 SRT + 画面中字参照 / 音画体检闸门
+├── txt2srt.py / build_videos.py   # SOP2 定稿行→SRT / NVENC 烧录
 ├── tv_ocr.py                  # 硬字幕 OCR（字幕带检测/多帧投票/繁体模型）
 ├── tv_fuse.py / ocr2yue.py    # OCR cue 融合 + 初步粤拼（含粤字保护的简繁归一）
 ├── asr_yue.py / tv_asr*.py    # Qwen3-ASR 本地听写（静音切分/逐窗进度）
@@ -155,8 +156,9 @@ $PY _work/tv/eprun.py <tag> deliver                # 验收+交付
 
 | 文档 | 内容 |
 |---|---|
+| [docs/SOP1_粤字转拼音.md](docs/SOP1_粤字转拼音.md) | **SOP1**：源片自带粤语硬字幕（港剧/电影）。画面粤字 = 唯一文本真值，OCR+ASR 融合 + 三道关 |
+| [docs/SOP2_中字转拼音.md](docs/SOP2_中字转拼音.md) | **SOP2**：源片自带普通话中字（教育动画等）。音频 = 真值、画面中字仅参照，ASR 定稿 + 烧录 |
 | [_work/tv/README.md](_work/tv/README.md) | 唯一通用手册：命令 + 配置 + 效率纪律（抽帧提速 / 进度输出 / agent 派工纪律） |
-| [docs/四层字幕流程.md](docs/四层字幕流程.md) | 完整 SOP：注释方案、三道关原理、繁体 OCR 坑 |
 | [docs/定稿规范.md](docs/定稿规范.md) | 判稿 agent 写 fix*.py 的格式与边界 |
 | [docs/工作流程可视化.html](docs/工作流程可视化.html) | 浏览器打开的可视化流程板 |
 | [AGENTS.md](AGENTS.md) | 给 AI 编码 agent 的工作区常驻指令模板 |
