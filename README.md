@@ -1,25 +1,66 @@
 # yue-subtitle-pipeline · 粤语字幕四层注音流水线
 
-把**带粤语硬字幕的影视片源**自动整理成四层注音字幕（粤字 + 罗马音 + 声调箭头 + 普通话译文），
+把**带硬字幕的粤语影视**自动整理成四层注音字幕（粤字 + 粤拼/广拼 + 词语口语解释 + 普通话翻译），
 并以 **AI 多智能体（agent）流水线**完成人工级校对，最终交付可烧录的 ASS 字幕与 MP4 成片。
 
-![效果演示](docs/screenshot.png)
+## 效果演示：两种成品版式
 
-> 上图：交付成片的一帧。画面底部一层为画面粤字（唯一真值），其上一行为粤拼罗马音（含声调箭头），
-> 画面顶部为普通话语译。字幕带位置、样式按片源在 `src_config.py` 配置。
+### 版式一 · 粤字原位（港剧/电影，源片自带粤语硬字幕）
 
-## 四层注音是什么
+| 粤拼版（Jyutping） | 广拼版（广州话拼音方案） |
+|---|---|
+| ![粤拼版](docs/screenshot.png) | ![广拼版](docs/screenshot_guangpin.png) |
 
-每条字幕在原硬字幕（画面粤字）基础上叠加：
+四层结构（自下而上）：
 
 | 层 | 内容 | 说明 |
 |---|---|---|
-| ① 画面粤字 | 老闆，埋↘單↗！ | OCR 自画面硬字幕，**唯一文本真值**，字数与画面严格一致 |
-| ② 罗马音 | lou5 baan2 maai4↗ daan1↗ | 粤拼（Jyutping）或广州话拼音方案，逐字对齐、声调箭头 |
-| ③ 实词染色/虚词释义 | key 染色 + gloss 色卡 | 实词上色、虚词/句式给小注，宁缺勿滥（每 3–4 句一处） |
-| ④ 普通话译文 | 老板，结↗账↗！ | **人工翻译**，禁机翻/禁外挂 SRT |
+| ① 画面粤字 | 盛惠二两八啊 | **原硬字幕原位保留，唯一文本真值**；yue 字数与画面严格一致 |
+| ② 拼音 | xing6 wei6 yi6 lêng5 bad3 a3 | 逐字对齐声调；**拼音有两种**：粤拼（Jyutping）与广拼（广州话拼音方案），分两版交付 |
+| ③ 词语口语解释 | 实词 key 染色 + 虚词/句式 gloss 小注 | 每 3–4 句一处，宁缺勿滥 |
+| ④ 普通话翻译 | 应收二两八啊。 | 顶部白字，**人工翻译**，禁机翻/禁外挂 SRT |
 
-每部片交付**两版**：广拼版（广州话拼音方案）与粤拼版（Jyutping）。
+### 版式二 · 普通话源片（教育动画等，源片自带普通话硬字幕）
+
+![版式二](docs/screenshot_mandarin.png)
+
+源片的普通话硬字幕**保留在底层原位**；流水线把「**粤字 + 拼音**」加到**最上层**——
+底部普通话、顶部粤语粤字+粤拼，上下对照，适合教学场景。
+
+## 用法：交给 agent 一键开工
+
+本流水线设计为**由 AI 编码 agent 执行**（Trae / Claude Code / DSH / WorkBuddy 等均可）：
+抄字、zoom 核对、判稿三类作业由多个 agent 各按规范文件并行完成，人只负责看拼图定稿与验收。
+
+**三步开工：**
+
+**1. 克隆仓库，用 agent 平台打开仓库目录**
+
+```bash
+git clone https://github.com/qingshuisiyuan/yue-subtitle-pipeline.git
+cd yue-subtitle-pipeline
+```
+
+**2. 向 agent 发送开工指令**（复制即用，替换尖括号内容）：
+
+```text
+读 AGENTS.md 和 _work/tv/README.md 作为作业规范并严格遵守。
+我的片源：<视频路径>，分辨率 <宽x高>，tag 起名 <tag>。
+帮我：
+1) 先跑 python 环境自检.py，报告缺什么依赖/模型
+2) 在 _work/tv/src_config.py 登记片源（字幕带位置 <y1-y2>，不确定就抽帧帮我量）
+3) 按 eprun 流程跑完 OCR→fuse→win→skip→triage→抄字→truth→zoom→判稿→final→build→deliver
+4) 交付广拼/粤拼两版 ASS+MP4，final_lint ERROR=0、check_truth 错音/字数=0 才算完成
+```
+
+**3. agent 接管后的协作纪律**（已固化在 [AGENTS.md](AGENTS.md)，agent 会自动遵守）：
+
+- 抄字 agent 读 `prompt_chaoshi_v2.md`、zoom agent 读 `prompt_zoom_v2.md`、判稿 agent 读 `prompt_pangao_v2.md`
+- ≤4 agent/阶段、只传规范文件路径不内联全文、派完静默等通知
+- 交付前三道质量闸门（漏字/读音/画面真值）+ final_lint 必须全部清零
+
+> 模型准备：繁体 OCR `cht_rec.onnx`（Apache-2.0）**已随仓库附带**；
+> Qwen3-ASR-1.7B（约 3GB）请自行下载到本地目录，环境变量 `QWEN_ASR_MODEL` 指向；ffmpeg 加入 PATH。
 
 ## 流水线总览
 
@@ -45,34 +86,7 @@ flowchart LR
 3. `check_truth.py --fix` 画面闸门 —— 定稿与画面真值账本逐行比对
 4. 外加 `final_lint.py` 总闸（ERROR 必须 0）
 
-## 快速开始
-
-### 1. 环境
-
-Windows + NVIDIA GPU（实测 RTX 4060 可跑）+ ffmpeg（含 NVENC 更佳）。
-
-```bash
-pip install -r requirements.txt
-# torch 请按 pytorch.org 官网命令安装匹配 CUDA 的版本
-python 环境自检.py
-```
-
-### 2. 模型（不随仓库分发，自行准备）
-
-| 模型 | 用途 | 放置位置 |
-|---|---|---|
-| [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | 本地粤语听写（只取字补虚词） | 本地目录，环境变量 `QWEN_ASR_MODEL` 指向 |
-| 繁体 OCR rec 模型 | `cht_rec.onnx`（PaddleOCR `chinese_cht_PP-OCRv3_rec` ONNX 转换版） | **已随仓库分发** `港剧工作区/models/cht_rec.onnx` |
-
-> `cht_rec.onnx` 上游为 PaddleOCR/RapidOCR，Apache-2.0 许可证，可再分发；
-> 大模型（如 Qwen3-ASR，约 3GB）不入库，按上表自行下载。
-
-### 3. 登记片源（只改配置，不改脚本）
-
-在 `_work/tv/src_config.py` 加 5 行映射（视频路径 / 字幕带 y / 分辨率 / crop / 源片夹），
-模板与示例见该文件注释。字幕带位置人工量一次即可。
-
-### 4. 跑流水线
+## 手动逐步执行（不想用 agent 也可以）
 
 ```bash
 PY=python
@@ -80,21 +94,18 @@ PY=python
 $PY tv_ocr.py <视频.mp4> --tag <tag> --workers 3   # 硬字幕 OCR cue
 $PY _work/tv/eprun.py <tag> fuse                   # OCR 融合 + 初步粤拼
 $PY _work/tv/eprun.py <tag> win                    # ASR 补虚词（逐窗进度）
-$PY _work/tv/eprun.py <tag> skip                   # 片头/名单检测 → 抽帧确认后写 skip 区间
-
-# 四阶段 agent 作业（配套 prompt 见 _work/tv/prompt_*.md）
-$PY _work/tv/eprun.py <tag> triage --skip <起>-<止>  # ① 分诊+拼图 → 抄字 agent 写 truth_partN.md
-$PY _work/tv/eprun.py <tag> truth N                  #   合并账本+三向比对+切疑点
-$PY _work/tv/zoom_full.py <tag> <行号...>            # ② zoom agent 核对疑难字 → apply_zoom
-# ③ 判稿 agent 只读 judge_partN.txt + 疑点_partN.md，写 fixN.py
-$PY _work/tv/eprun.py <tag> final                    # ④ 三道关+lint → ASS
-$PY _work/tv/eprun.py <tag> build                    # 压制两版 MP4
-$PY _work/tv/eprun.py <tag> deliver                  # 验收+交付
+$PY _work/tv/eprun.py <tag> skip                   # 片头/名单检测 → 写 skip 区间
+$PY _work/tv/eprun.py <tag> triage --skip <起>-<止>  # 分诊+拼图
+$PY _work/tv/eprun.py <tag> truth N                # 合并账本+三向比对+切疑点
+$PY _work/tv/zoom_full.py <tag> <行号...>          # 疑难字放大核对 → apply_zoom
+# 判稿：手工或 agent 写 fixN.py（格式见 docs/定稿规范.md）
+$PY _work/tv/eprun.py <tag> final                  # 三道关+lint → ASS
+$PY _work/tv/eprun.py <tag> build                  # 压制两版 MP4
+$PY _work/tv/eprun.py <tag> deliver                # 验收+交付
 ```
 
-> 这套流程设计为**在人监督下由 AI 编码 agent（Claude Code / DSH / WorkBuddy 等）执行**：
-> 抄字、zoom、判稿三类 agent 各有作业规范（`_work/tv/prompt_*.md`），
-> 派工纪律与 token 节流见 [AGENTS.md](AGENTS.md) 与 [_work/tv/README.md](_work/tv/README.md)。
+片源登记：在 `_work/tv/src_config.py` 加 5 行映射（视频路径 / 字幕带 y / 分辨率 / crop / 源片夹），
+换片源只改配置、不改脚本。
 
 ## 仓库结构
 
@@ -121,8 +132,10 @@ $PY _work/tv/eprun.py <tag> deliver                  # 验收+交付
 ├── docs/
 │   ├── 四层字幕流程.md          # 完整 SOP（三道关原理 / 注释方案）
 │   ├── 定稿规范.md             # 判稿 agent 写 fix*.py 的规范
-│   ├── 工作流程可视化.html      # 浏览器打开的可视化流程图
-│   └── screenshot.png
+│   ├── 工作流程可视化.html      # 浏览器打开的可视化流程板
+│   ├── screenshot.png          # 版式一·粤拼版演示
+│   ├── screenshot_guangpin.png # 版式一·广拼版演示
+│   └── screenshot_mandarin.png # 版式二·普通话源片演示
 └── 港剧工作区/
     ├── quirks_global.json     # 全局易错字账本（mine_quirks.py 产出）
     └── models/                # cht_rec.onnx 繁体 OCR 权重（Apache-2.0，已入库）
