@@ -32,6 +32,9 @@
 
 ## 3. 环境
 
+- **首次部署（0→1）**：运行 `python setup_env.py --yes`（自动 pip 装依赖、winget 装 ffmpeg、
+  下载 Qwen3-ASR 到 `models/Qwen3-ASR-1.7B-hf`，国内默认走 hf-mirror 镜像）；
+  然后 `python 环境自检.py` 必须 ALL READY，有 FAIL 继续修到全过，才算配置完成。
 - 用装好 torch/RapidOCR/ToJyutping/opencc/OpenCV 的**系统 Python**，不要用工具自带 Python。
 - Windows 控制台是 GBK 代码页：Python 调用前加 `$env:PYTHONIOENCODING='utf-8'`（eprun.py 内部已处理）。
 - GPU 调度：OCR 可 2–3 路并行；ASR 吃满显存只能串行；**OCR 与 ASR 绝不能同时跑**。

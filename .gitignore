@@ -2,6 +2,9 @@
 __pycache__/
 *.pyc
 
+# 大模型本地下载目录（setup_env.py 产出）
+models/
+
 # 媒体与字幕数据（版权内容不入库）
 *.mp4
 *.mkv

@@ -26,7 +26,11 @@ import torch
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 from transformers import AutoProcessor, Qwen3ASRForConditionalGeneration
 
-MODEL = os.environ.get("QWEN_ASR_MODEL", "Qwen3-ASR-1.7B-hf")  # 本地模型目录，或 HuggingFace id
+_DEFAULT_LOCAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "Qwen3-ASR-1.7B-hf")
+MODEL = (os.environ.get("QWEN_ASR_MODEL")
+         or (_DEFAULT_LOCAL if os.path.isdir(_DEFAULT_LOCAL) else "Qwen/Qwen3-ASR-1.7B"))
+if os.path.isdir(MODEL):
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")  # 本地模型离线加载
 END_PUNCT = "。！？"
 SPLIT_PUNCT = "，。！？、"
 

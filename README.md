@@ -41,26 +41,32 @@ git clone https://github.com/qingshuisiyuan/yue-subtitle-pipeline.git
 cd yue-subtitle-pipeline
 ```
 
-**2. 向 agent 发送开工指令**（复制即用，替换尖括号内容）：
+**2. 第一句话：让 agent 配好仓库、环境、模型**（复制即用）
 
 ```text
-读 AGENTS.md 和 _work/tv/README.md 作为作业规范并严格遵守。
-我的片源：<视频路径>，分辨率 <宽x高>，tag 起名 <tag>。
-帮我：
-1) 先跑 python 环境自检.py，报告缺什么依赖/模型
-2) 在 _work/tv/src_config.py 登记片源（字幕带位置 <y1-y2>，不确定就抽帧帮我量）
-3) 按 eprun 流程跑完 OCR→fuse→win→skip→triage→抄字→truth→zoom→判稿→final→build→deliver
-4) 交付广拼/粤拼两版 ASS+MP4，final_lint ERROR=0、check_truth 错音/字数=0 才算完成
+读 AGENTS.md 并严格遵守。运行 python setup_env.py --yes 把本仓库配置到可用：
+缺依赖就 pip 装、没有 ffmpeg 就装、ASR 模型下载到 models/（约 3GB，国内走 hf-mirror 镜像），
+最后跑 python 环境自检.py，把 ALL READY 清单给我看，有 FAIL 就继续修到全过。
 ```
 
-**3. agent 接管后的协作纪律**（已固化在 [AGENTS.md](AGENTS.md)，agent 会自动遵守）：
+**3. 第二句话：指定视频立刻开工**（替换尖括号内容）
+
+```text
+片源：<视频路径>，tag：<名字>。按 _work/tv/README.md 的流程把它做成四层注音字幕：
+字幕带位置自己抽帧量、登记到 _work/tv/src_config.py，跑完
+OCR→fuse→win→skip→triage→抄字→truth→zoom→判稿→final→build→deliver，
+交付广拼/粤拼两版 ASS+MP4，final_lint ERROR=0、check_truth 错音/字数=0 才算完成。
+```
+
+**4. agent 接管后的协作纪律**（已固化在 [AGENTS.md](AGENTS.md)，agent 会自动遵守）：
 
 - 抄字 agent 读 `prompt_chaoshi_v2.md`、zoom agent 读 `prompt_zoom_v2.md`、判稿 agent 读 `prompt_pangao_v2.md`
 - ≤4 agent/阶段、只传规范文件路径不内联全文、派完静默等通知
 - 交付前三道质量闸门（漏字/读音/画面真值）+ final_lint 必须全部清零
 
-> 模型准备：繁体 OCR `cht_rec.onnx`（Apache-2.0）**已随仓库附带**；
-> Qwen3-ASR-1.7B（约 3GB）请自行下载到本地目录，环境变量 `QWEN_ASR_MODEL` 指向；ffmpeg 加入 PATH。
+> 模型：繁体 OCR `cht_rec.onnx`（Apache-2.0）已随仓库附带；Qwen3-ASR 由 `setup_env.py --yes`
+> 自动下载到 `models/Qwen3-ASR-1.7B-hf`（约 3GB，国内默认走 hf-mirror 镜像），也可手动放置。
+> 不用 agent 也可以手动逐步：`python setup_env.py --yes` → 直接看下面「手动逐步执行」。
 
 ## 流水线总览
 
@@ -114,6 +120,7 @@ $PY _work/tv/eprun.py <tag> deliver                # 验收+交付
 
 ```
 ├── AGENTS.md                  # AI agent 工作区常驻指令（铁律 + 派工纪律，模板）
+├── setup_env.py               # 一键配置：依赖/ffmpeg/ASR 模型 + 环境自检
 ├── 环境自检.py                 # 一键环境自检
 ├── tv_ocr.py                  # 硬字幕 OCR（字幕带检测/多帧投票/繁体模型）
 ├── tv_fuse.py / ocr2yue.py    # OCR cue 融合 + 初步粤拼（含粤字保护的简繁归一）
