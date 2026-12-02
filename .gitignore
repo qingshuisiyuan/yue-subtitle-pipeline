@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+
+# 媒体与字幕数据（版权内容不入库）
+*.mp4
+*.mkv
+*.mov
+*.m4a
+*.wav
+*.mp3
+*.ass
+*.srt
+*.ssa
+
+# 片源工作区与模型（本地数据）
+港剧工作区/*/
+港剧工作区/models/
+成品粤语字幕/
+已完成/
+进行中/
+备份/
+.workbuddy/
+audit/

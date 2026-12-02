@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>粤语字幕 · 四层注音标准工作流</title>
+<style>
+  :root{
+    --bg:#0a0e17;
+    --bg2:#0d1320;
+    --card:#121a2b;
+    --card2:#172033;
+    --line:rgba(148,163,184,.16);
+    --tx:#e8eef7;
+    --tx2:#a6b3c8;
+    --tx3:#6f7f99;
+    --c-config:#a78bfa;
+    --c-gpu:#38bdf8;
+    --c-pre:#fbbf24;
+    --c-core:#34d399;
+    --c-ship:#f472b6;
+    --c-gate:#fb7185;
+    --mono:"JetBrains Mono","Cascadia Code",Consolas,"Courier New",monospace;
+    --sans:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,-apple-system,Segoe UI,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:var(--sans);
+    color:var(--tx);
+    background:
+      radial-gradient(1100px 620px at 12% -8%,rgba(56,189,248,.13),transparent 60%),
+      radial-gradient(900px 620px at 92% 2%,rgba(167,139,250,.12),transparent 58%),
+      radial-gradient(800px 500px at 50% 108%,rgba(52,211,153,.08),transparent 60%),
+      var(--bg);
+    line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+    padding:0 0 80px;
+  }
+  .wrap{max-width:1160px;margin:0 auto;padding:0 22px}
+
+  /* ===== Header ===== */
+  header{padding:64px 0 30px;text-align:center;position:relative}
+  .emblem{
+    width:74px;height:74px;margin:0 auto 20px;border-radius:22px;
+    display:grid;place-items:center;
+    background:linear-gradient(145deg,rgba(56,189,248,.22),rgba(167,139,250,.22));
+    border:1px solid rgba(148,163,184,.25);
+    box-shadow:0 10px 40px rgba(56,189,248,.18),inset 0 1px 0 rgba(255,255,255,.12);
+  }
+  .emblem svg{width:38px;height:38px}
+  h1{font-size:clamp(26px,4.4vw,42px);letter-spacing:.5px;font-weight:800;
+     background:linear-gradient(100deg,#e8eef7 10%,#8fd8ff 45%,#c4b5fd 78%,#e8eef7);
+     -webkit-background-clip:text;background-clip:text;color:transparent;}
+  .sub{margin-top:12px;color:var(--tx2);font-size:clamp(13px,2vw,16px)}
+  .sub code{font-family:var(--mono);color:#8fd8ff;background:rgba(56,189,248,.1);
+    padding:2px 8px;border-radius:6px;font-size:.92em}
+  .badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+  .badge{font-size:12px;color:var(--tx2);border:1px solid var(--line);
+    background:rgba(255,255,255,.03);padding:6px 13px;border-radius:100px}
+  .badge b{color:var(--tx);font-weight:600}
+
+  /* ===== Stat strip ===== */
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:34px 0 8px}
+  .stat{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);
+    border-radius:14px;padding:16px 8px;text-align:center}
+  .stat .n{font-size:clamp(20px,3vw,28px);font-weight:800;font-family:var(--mono)}
+  .stat .l{font-size:11px;color:var(--tx3);margin-top:2px;letter-spacing:.5px}
+
+  /* ===== Legend ===== */
+  .legend{display:flex;gap:8px 20px;justify-content:center;flex-wrap:wrap;margin:34px 0 26px;
+    font-size:12.5px;color:var(--tx2)}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .dot{width:9px;height:9px;border-radius:50%;box-shadow:0 0 10px currentColor}
+
+  /* ===== Pipeline ===== */
+  .pipeline{position:relative}
+  .stage{
+    position:relative;border:1px solid var(--line);border-radius:20px;
+    background:linear-gradient(165deg,rgba(23,32,51,.92),rgba(18,26,43,.92));
+    padding:22px 24px 24px;
+    box-shadow:0 18px 50px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.04);
+    --accent:var(--c-config);
+    animation:rise .6s both;
+  }
+  .stage::before{content:"";position:absolute;left:0;top:22px;bottom:22px;width:3px;
+    border-radius:3px;background:var(--accent);box-shadow:0 0 18px var(--accent)}
+  @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+
+  .stage-head{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+  .stage-no{flex:0 0 auto;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;
+    font-family:var(--mono);font-weight:800;font-size:19px;color:var(--accent);
+    background:color-mix(in srgb,var(--accent) 14%,transparent);
+    border:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+  .stage-meta{flex:1;min-width:0}
+  .stage-meta h2{font-size:19px;font-weight:750;letter-spacing:.4px}
+  .stage-meta p{font-size:12.5px;color:var(--tx3);margin-top:2px}
+  .stage-tag{flex:0 0 auto;font-size:11.5px;padding:5px 12px;border-radius:100px;
+    color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);
+    background:color-mix(in srgb,var(--accent) 10%,transparent);white-space:nowrap}
+
+  .flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap}
+  .node{
+    flex:1 1 0;min-width:150px;background:var(--card);border:1px solid var(--line);
+    border-radius:13px;padding:13px 14px;position:relative;
+    transition:transform .2s,border-color .2s,box-shadow .2s}
+  .node:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--accent) 55%,transparent);
+    box-shadow:0 10px 26px rgba(0,0,0,.35)}
+  .node .nt{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:700;color:var(--tx)}
+  .node .nt::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--accent);flex:0 0 auto}
+  .node .nd{font-size:11.8px;color:var(--tx3);margin-top:6px;line-height:1.55}
+  .node code{font-family:var(--mono);color:#9fd0ff;font-size:.94em}
+  .arrow{flex:0 0 26px;align-self:center;height:2px;position:relative;
+    background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 70%,transparent),color-mix(in srgb,var(--accent) 30%,transparent))}
+  .arrow::after{content:"";position:absolute;right:-1px;top:-4px;
+    border-left:8px solid var(--accent);border-top:5px solid transparent;border-bottom:5px solid transparent}
+
+  .note{margin-top:16px;font-size:12.3px;color:var(--tx2);background:rgba(255,255,255,.025);
+    border:1px dashed var(--line);border-radius:10px;padding:10px 13px;display:flex;gap:9px;align-items:flex-start}
+  .note b{color:var(--accent);font-weight:700;flex:0 0 auto}
+
+  .connector{height:46px;display:flex;justify-content:center;position:relative}
+  .connector::before{content:"";width:2px;height:100%;
+    background:linear-gradient(180deg,transparent,rgba(148,163,184,.5))}
+  .connector::after{content:"";position:absolute;bottom:0;
+    border-top:8px solid rgba(148,163,184,.65);border-left:6px solid transparent;border-right:6px solid transparent}
+
+  /* Stage 3 sub-phases */
+  .sub{border:1px solid var(--line);border-radius:13px;padding:14px 15px;margin-bottom:12px;
+    background:rgba(10,14,23,.45)}
+  .sub:last-child{margin-bottom:0}
+  .sub-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .sub-i{width:27px;height:27px;border-radius:9px;display:grid;place-items:center;flex:0 0 auto;
+    font-family:var(--mono);font-weight:800;font-size:13px;color:#052e22;background:var(--c-core)}
+  .sub-h .t{font-size:14px;font-weight:700}
+  .sub-h .d{font-size:11.5px;color:var(--tx3);margin-left:auto;text-align:right}
+  .sub .flow .node .nt::before{background:var(--c-core)}
+
+  /* ===== Bottom cards ===== */
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:56px}
+  .panel{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);
+    border-radius:18px;padding:20px 20px 22px;box-shadow:0 16px 40px rgba(0,0,0,.25)}
+  .panel h3{font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:9px}
+  .panel h3 .ic{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:13px}
+  .panel ul{list-style:none;display:flex;flex-direction:column;gap:10px}
+  .panel li{font-size:12.3px;color:var(--tx2);padding-left:17px;position:relative;line-height:1.6}
+  .panel li::before{content:"›";position:absolute;left:0;top:-1px;color:var(--c-gpu);font-size:16px;font-weight:800}
+  .panel li b{color:var(--tx);font-weight:650}
+  .cmd{margin-top:10px;background:#080c14;border:1px solid var(--line);border-radius:12px;
+    padding:14px;overflow:auto;font-family:var(--mono);font-size:11.3px;color:#b6d4ff;line-height:1.9}
+  .cmd .cm{color:#5c6b84}
+  .cmd .k{color:#7dd3fc}
+  .full{grid-column:1/-1}
+  footer{text-align:center;color:var(--tx3);font-size:11.5px;margin-top:40px}
+
+  /* ===== Responsive ===== */
+  @media(max-width:900px){
+    .stats{grid-template-columns:repeat(3,1fr)}
+    .grid3{grid-template-columns:1fr}
+  }
+  @media(max-width:680px){
+    header{padding-top:44px}
+    .stage{padding:18px 16px 20px}
+    .stage-head{flex-wrap:wrap;gap:12px}
+    .stage-tag{margin-left:58px}
+    .stage-meta h2{font-size:17px}
+    .flow{flex-direction:column;gap:10px}
+    .node{min-width:0}
+    .arrow{flex:0 0 auto;width:2px;height:18px;margin:0 auto;
+      background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 70%,transparent),color-mix(in srgb,var(--accent) 30%,transparent))}
+    .arrow::after{right:auto;top:auto;bottom:-1px;left:-4px;
+      border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid var(--accent);
+      border-bottom:0}
+    .sub-h{flex-wrap:wrap}
+    .sub-h .d{margin-left:0;width:100%;text-align:left}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .stat:last-child{grid-column:span 2}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="emblem" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#bfe6ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="5" width="19" height="14" rx="3"/>
+      <path d="M6.5 10h4M6.5 13.5h7M6.5 17h3"/>
+      <path d="M15.5 9.5l4 2.5-4 2.5z" fill="#a78bfa" stroke="none"/>
+    </svg>
+  </div>
+  <h1>粤语字幕 · 四层注音标准工作流</h1>
+  <p class="sub">v2 通用化流程 · 统一入口 <code>eprun.py &lt;tag&gt; &lt;step&gt;</code> · 2026-11-29 更新</p>
+  <div class="badges">
+    <span class="badge"><b>画面硬字幕</b> = 唯一文本真值</span>
+    <span class="badge"><b>yue 字数</b> = 画面字数</span>
+    <span class="badge"><b>zh</b> 人工翻译 · 禁用机翻</span>
+    <span class="badge">单文件 · 响应式 · 可直接打开</span>
+  </div>
+</header>
+
+<div class="stats">
+  <div class="stat"><div class="n" style="color:var(--c-config)">1</div><div class="l">配置入口 · eprun.py</div></div>
+  <div class="stat"><div class="n" style="color:var(--c-gpu)">2</div><div class="l">听写引擎 · OCR+ASR</div></div>
+  <div class="stat"><div class="n" style="color:var(--c-core)">4</div><div class="l">定稿阶段 · 抄/放/判/成</div></div>
+  <div class="stat"><div class="n" style="color:var(--c-gate)">4</div><div class="l">交付闸门 · 三道关+lint</div></div>
+  <div class="stat"><div class="n" style="color:var(--c-ship)">2</div><div class="l">交付版本 · 广拼 / 粤拼</div></div>
+</div>
+
+<div class="legend">
+  <span><i class="dot" style="color:var(--c-config);background:var(--c-config)"></i>配置 / 一次性</span>
+  <span><i class="dot" style="color:var(--c-gpu);background:var(--c-gpu)"></i>GPU 串行</span>
+  <span><i class="dot" style="color:var(--c-pre);background:var(--c-pre)"></i>预检</span>
+  <span><i class="dot" style="color:var(--c-core);background:var(--c-core)"></i>人工核对 / 脚本</span>
+  <span><i class="dot" style="color:var(--c-gate);background:var(--c-gate)"></i>质量闸门</span>
+  <span><i class="dot" style="color:var(--c-ship);background:var(--c-ship)"></i>压制交付</span>
+</div>
+
+<main class="pipeline">
+
+  <!-- STAGE 0 -->
+  <section class="stage" style="--accent:var(--c-config);animation-delay:.02s">
+    <div class="stage-head">
+      <div class="stage-no">0</div>
+      <div class="stage-meta"><h2>换片源配置</h2><p>一次登记，核心脚本永不改动</p></div>
+      <span class="stage-tag">配置 · 一次性</span>
+    </div>
+    <div class="flow">
+      <div class="node"><div class="nt">src_config.py 加 5 行映射</div><div class="nd"><code>VIDEO_MAP</code> / <code>SRCDIR_MAP</code> / <code>BAND_MAP</code> / <code>SUBTOP_MAP</code> / <code>WH_MAP</code> / <code>CROP_MAP</code></div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">统一入口</div><div class="nd">所有片源/集数统一用 <code>eprun.py &lt;tag&gt; &lt;step&gt;</code>，参数只有 tag</div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">硬解默认开启</div><div class="nd"><code>hwaccel_args()</code> 对新片源默认 CUDA 硬解（AV1 / HEVC 必需）</div></div>
+    </div>
+    <div class="note"><b>铁律</b><span>🚫 禁止按集复制脚本（<code>patch_final*</code> / <code>deliver_*</code> 已归档）。换片源只改配置，遇问题在通用脚本一处修源头。</span></div>
+  </section>
+
+  <div class="connector"></div>
+
+  <!-- STAGE 1 -->
+  <section class="stage" style="--accent:var(--c-gpu);animation-delay:.08s">
+    <div class="stage-head">
+      <div class="stage-no">1</div>
+      <div class="stage-meta"><h2>本地听写</h2><p>GPU 串行 · OCR 与 ASR 绝不同时跑</p></div>
+      <span class="stage-tag">GPU 串行</span>
+    </div>
+    <div class="flow">
+      <div class="node"><div class="nt">OCR（cues 级）</div><div class="nd">繁体模型 <code>cht_rec.onnx</code>，抽取画面硬字幕文本</div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">ASR</div><div class="nd"><code>Qwen3-ASR-1.7B</code>，只补 OCR 读不出的虚词</div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">fuse 融合</div><div class="nd"><code>eprun &lt;tag&gt; fuse</code> + ocr2yue 确定性映射补粤字</div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">win 补虚词</div><div class="nd"><code>eprun &lt;tag&gt; win</code>，长段 &gt;12s 逐窗 ASR，实时进度</div></div>
+    </div>
+    <div class="note"><b>铁律</b><span>画面硬字幕是唯一文本真值（99.9%），ASR <b>永不覆盖画面实词</b>；<code>yue</code> 字数必须 = 画面字数。</span></div>
+  </section>
+
+  <div class="connector"></div>
+
+  <!-- STAGE 2 -->
+  <section class="stage" style="--accent:var(--c-pre);animation-delay:.14s">
+    <div class="stage-head">
+      <div class="stage-no">2</div>
+      <div class="stage-meta"><h2>预检 · skip</h2><p>找出片头 / 名单等非对白区间并置空</p></div>
+      <span class="stage-tag">预检</span>
+    </div>
+    <div class="flow">
+      <div class="node"><div class="nt">检测候选</div><div class="nd"><code>eprun &lt;tag&gt; skip</code> 找片头 / 名单区间候选</div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">抽帧人工确认</div><div class="nd">第二候选常是对白，不能盲目置空——须逐帧核对</div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">写入 skip.txt</div><div class="nd"><code>港剧工作区/&lt;tag&gt;/skip.txt</code>，记录行号区间</div></div>
+    </div>
+    <div class="note"><b>说明</b><span>非对白段（片尾名单、画外演唱歌词）置 <code>("","")</code> 但保留行号；角色当场念的对白不置空。</span></div>
+  </section>
+
+  <div class="connector"></div>
+
+  <!-- STAGE 3 -->
+  <section class="stage" style="--accent:var(--c-core);animation-delay:.2s">
+    <div class="stage-head">
+      <div class="stage-no">3</div>
+      <div class="stage-meta"><h2>四阶段定稿</h2><p>画面抄字全覆盖 · 判稿零图片上下文 · 读疑点分片省 token</p></div>
+      <span class="stage-tag">核心 · 人工核对</span>
+    </div>
+
+    <div class="sub">
+      <div class="sub-h"><span class="sub-i">①</span><span class="t">分诊 + 抄字（画面真值账本）</span><span class="d">每 10 行/图拼图 · 抄字 agent 写 truth_partN.md</span></div>
+      <div class="flow">
+        <div class="node"><div class="nt">triage 分诊</div><div class="nd"><code>eprun &lt;tag&gt; triage --skip 起-止</code> → 出抄字清单 + 拼图</div></div>
+        <div class="arrow"></div>
+        <div class="node"><div class="nt">抄字全覆盖</div><div class="nd">逐图抄 <code>#行号|繁体原文</code> 进 <code>truth_partN.md</code>，拿不准标 <code>?</code></div></div>
+        <div class="arrow"></div>
+        <div class="node"><div class="nt">truth 合并比对</div><div class="nd"><code>eprun &lt;tag&gt; truth N</code> 合并账本 + 三向比对 + 切疑点分片</div></div>
+      </div>
+    </div>
+
+    <div class="sub">
+      <div class="sub-h"><span class="sub-i">②</span><span class="t">疑点放大核对（zoom）</span><span class="d"><code>?</code> 优先 · 单行单图</span></div>
+      <div class="flow">
+        <div class="node"><div class="nt">选行</div><div class="nd"><code>select_zoom_v2.py</code> 按 <code>?</code> 优先挑疑点行</div></div>
+        <div class="arrow"></div>
+        <div class="node"><div class="nt">放大抽帧</div><div class="nd"><code>zoom_full.py</code> 每行 1 张整带图</div></div>
+        <div class="arrow"></div>
+        <div class="node"><div class="nt">zoom agent</div><div class="nd">写 <code>zoom_notes.md</code> → apply_zoom 回写画面真值账本</div></div>
+      </div>
+    </div>
+
+    <div class="sub">
+      <div class="sub-h"><span class="sub-i">③</span><span class="t">判稿（零图上下文）</span><span class="d">只读 judge_partN + 疑点_partN，禁读全量 95KB 清单</span></div>
+      <div class="flow">
+        <div class="node"><div class="nt">读账本文本</div><div class="nd">依 <code>画面真值.md</code> 转简体，禁照 ASR 抄；删半角 <code>?</code></div></div>
+        <div class="arrow"></div>
+        <div class="node"><div class="nt">人工翻译 zh</div><div class="nd">粤语俚语/外来语无对应词时加 gloss 解释来源</div></div>
+        <div class="arrow"></div>
+        <div class="node"><div class="nt">写 fixN.py</div><div class="nd">布尔写 <code>True/False</code>；注释实词 key 染色、虚词 gloss 色卡</div></div>
+      </div>
+    </div>
+
+    <div class="sub">
+      <div class="sub-h"><span class="sub-i">④</span><span class="t">成稿流水线（final）</span><span class="d"><code>eprun &lt;tag&gt; final</code> 一条命令串到底</span></div>
+      <div class="flow">
+        <div class="node"><div class="nt">apply_fix → annotate</div><div class="nd">套用定稿 + 生成四层注释</div></div>
+        <div class="arrow"></div>
+        <div class="node"><div class="nt">tv_check</div><div class="nd">漏字闸门</div></div>
+        <div class="arrow"></div>
+        <div class="node"><div class="nt">audit_final</div><div class="nd">读音核对</div></div>
+        <div class="arrow"></div>
+        <div class="node"><div class="nt">check_truth --fix</div><div class="nd">画面闸门</div></div>
+        <div class="arrow"></div>
+        <div class="node"><div class="nt">final_lint → tv_ass</div><div class="nd">硬规则扫描 → 出两版 ASS</div></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="connector"></div>
+
+  <!-- STAGE 4 -->
+  <section class="stage" style="--accent:var(--c-ship);animation-delay:.26s">
+    <div class="stage-head">
+      <div class="stage-no">4</div>
+      <div class="stage-meta"><h2>压制与交付</h2><p>两版分开 · 抽帧逐张验收</p></div>
+      <span class="stage-tag">压制交付</span>
+    </div>
+    <div class="flow">
+      <div class="node"><div class="nt">build 压制</div><div class="nd"><code>eprun &lt;tag&gt; build</code> → ffmpeg <code>-stats</code> 实时进度，压制广拼/粤拼两版 MP4</div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">deliver 验收</div><div class="nd"><code>eprun &lt;tag&gt; deliver</code> → 抽帧逐张进度核对</div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">落盘位置</div><div class="nd">两版 ASS → 源片夹；MP4 → 项目 <code>成品粤语字幕/</code></div></div>
+    </div>
+    <div class="note"><b>抽帧技巧</b><span>成品 MP4 验收：<code>-ss</code> 放 <code>-i</code> 前（H.264，1.1 秒）；烧录 ASS 预览：<code>-ss</code> 放 <code>-i</code> 后，否则字幕错位不显示。</span></div>
+  </section>
+
+  <div class="connector"></div>
+
+  <!-- STAGE 5 -->
+  <section class="stage" style="--accent:var(--c-gate);animation-delay:.32s">
+    <div class="stage-head">
+      <div class="stage-no">5</div>
+      <div class="stage-meta"><h2>交付闸门</h2><p>四道检查全部清零才交付，助手自己核对</p></div>
+      <span class="stage-tag">质量闸门</span>
+    </div>
+    <div class="flow">
+      <div class="node"><div class="nt">final_lint.py</div><div class="nd">必须 <code>ERROR 0</code>（半角 ? / 禁用字泄漏）</div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">check_truth --fix</div><div class="nd">错音 / 字数必须 <code>0</code></div></div>
+      <div class="arrow"></div>
+      <div class="node"><div class="nt">三向文本关</div><div class="nd">tv_check 漏字 + audit_final 读音 + check_truth 画面闸门</div></div>
+    </div>
+    <div class="note"><b>处理原则</b><span>报错先<b>分类统计</b>再批量修，回 fix 源头改；三处常见误报已在通用脚本源头修复，<b>不要新建 patch 脚本</b>。不让用户逐条当质检员。</span></div>
+  </section>
+
+</main>
+
+<div class="grid3">
+  <div class="panel">
+    <h3><span class="ic" style="background:rgba(251,113,133,.18);color:#fb7185">!</span>质量铁律</h3>
+    <ul>
+      <li><b>画面硬字幕 = 唯一真值</b>，ASR 只补虚词，永不覆盖画面实词。</li>
+      <li><b>yue 字数 = 画面字数</b>，少一字就少一拼音节。</li>
+      <li><b>zh 人工翻译</b>，禁用外挂 SRT / 机翻。</li>
+      <li><b>画面抄字覆盖全部内容行</b>，句末语气字（㗎/喎/喋/啩/啫）多停留一眼。</li>
+      <li>注释宁缺勿滥，密度每 3–4 句一处；一条硬字幕 = 一条时间轴。</li>
+      <li>交付前助手自己看拼图核对，三道关全清零。</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h3><span class="ic" style="background:rgba(56,189,248,.18);color:#38bdf8">⚡</span>效率纪律</h3>
+    <ul>
+      <li><b>≤4 个 agent/阶段</b>，每个 ≥100 行；派完等通知，别轮询。</li>
+      <li>agent 卡住给足 <b>8–10 分钟</b>再判断；&gt;150 行批次拆细或主助手直接做。</li>
+      <li>派工写明<b>分批落盘</b>（每 2 图/50 行写一次），防中途卡住全丢。</li>
+      <li>长任务（win/triage/build/deliver）<b>必须有实时进度</b>，用后台跑。</li>
+      <li>质量问题<b>先分类再批量修</b>，诊断一次做全，别挤牙膏。</li>
+      <li>映射写字符本身别手写码位；复杂文件用 Write 别用 heredoc。</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h3><span class="ic" style="background:rgba(167,139,250,.18);color:#a78bfa">⌘</span>命令速查</h3>
+    <div class="cmd"><span class="cm"># 统一入口（唯一参数 = tag）</span>
+<span class="k">PY</span>=python  <span class="cm"># 装好依赖的 Python</span>
+$PY _work/tv/<span class="k">eprun.py</span> &lt;tag&gt; fuse
+$PY _work/tv/<span class="k">eprun.py</span> &lt;tag&gt; win
+$PY _work/tv/<span class="k">eprun.py</span> &lt;tag&gt; skip
+$PY _work/tv/<span class="k">eprun.py</span> &lt;tag&gt; triage --skip 起-止
+$PY _work/tv/<span class="k">eprun.py</span> &lt;tag&gt; truth N
+$PY _work/tv/<span class="k">eprun.py</span> &lt;tag&gt; final
+$PY _work/tv/<span class="k">eprun.py</span> &lt;tag&gt; build
+$PY _work/tv/<span class="k">eprun.py</span> &lt;tag&gt; deliver
+$PY <span class="k">final_lint.py</span> &lt;tag&gt;              <span class="cm"># ERROR 0</span>
+$PY _work/tv/<span class="k">check_truth.py</span> &lt;tag&gt; --fix <span class="cm"># 错音/字数 0</span></div>
+  </div>
+</div>
+
+<footer>源文件：_work/tv/README.md（唯一通用手册） · AGENTS.md · 港剧四层字幕流程.md ｜ 本页为流程可视化，不替代手册原文</footer>
+
+</div>
+</body>
+</html>

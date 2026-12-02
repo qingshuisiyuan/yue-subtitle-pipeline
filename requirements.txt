@@ -1,0 +1,10 @@
+# torch 请按 https://pytorch.org 官网命令安装匹配本机 CUDA 的版本
+torch>=2.4
+transformers>=4.51
+numpy
+opencv-python
+pillow
+rapidocr-onnxruntime
+onnxruntime>=1.17        # GPU 加速可改装 onnxruntime-gpu
+ToJyutping
+opencc-python-reimplemented
