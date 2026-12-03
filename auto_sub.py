@@ -19,7 +19,6 @@
   python auto_sub.py --tag-prefix 史 "进行中/看動畫_學歷史_粵語_"  # 多片库并存时用前缀隔开编号
   python auto_sub.py --force 11      # 重做
   python auto_sub.py --pinyin 11     # 旧行为：额外出广拼版 srt/ass（默认不出）
-  python auto_sub.py --ollama 11     # 旧行为：启用本地 ollama 校对（默认关闭）
 
 产出（每集目录内）：
   <集名>.srt                汉字草稿（待 WorkBuddy agent 定稿）
@@ -30,13 +29,14 @@
 import argparse
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-import urllib.request
 import wave
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -66,7 +66,7 @@ PY = sys.executable or "python"
 # 硬字幕里「這一集的部首是「X」字」
 RADICAL = re.compile(r"部首[是係]?\s*[「『\"']?([\u3400-\u9fff])[」』\"']?\s*字")
 
-# 常见同音错字（可自行追加；在 LLM 之后按字面替换）
+# 常见同音错字（可自行追加；按字面替换）
 FIXES = {
     "左鬼住晒": "阻鬼住晒",
     "步手": "部首",
@@ -210,25 +210,168 @@ class Ocr:
         return "".join(t for _, t in parts).strip()
 
 
-def ocr_video(video, fps=1.2):
-    """返回 [(start,end,text)]；没有硬字幕就返回空列表。"""
+_OCR_TLS = threading.local()
+
+
+def _ocr_engine():
+    """每线程一个 RapidOCR 引擎（onnxruntime 会话线程内独占，互不干扰）。"""
+    eng = getattr(_OCR_TLS, "eng", None)
+    if eng is None:
+        eng = Ocr()
+        _OCR_TLS.eng = eng
+    return eng
+
+
+def _iter_frames(tmp, proc):
+    """边抽边产：ffmpeg 写完一帧文件就立刻 yield (序号, 路径)，OCR 不空等抽帧。"""
+    expect = 1
+    while True:
+        path = os.path.join(tmp, "f_%05d.jpg" % expect)
+        if os.path.exists(path):
+            yield expect - 1, path
+            expect += 1
+            continue
+        if proc.poll() is not None:
+            # ffmpeg 已退出：留 1s 缓冲等最后一帧落盘
+            deadline = time.time() + 1.0
+            while time.time() < deadline and not os.path.exists(path):
+                time.sleep(0.05)
+            if os.path.exists(path):
+                continue
+            return
+        time.sleep(0.05)
+
+
+def _gpu_stat():
+    """nvidia-smi → (GPU利用率%, 显存已用MB, 显存总MB)；查询失败返回 None。"""
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=10).stdout.strip().splitlines()
+        u, used, total = (int(x.strip()) for x in out[0].split(","))
+        return u, used, total
+    except Exception:
+        return None
+
+
+def _ocr_frames(proc, tmp, fps, top, bot, w, scale, auto, workers):
+    """消费抽帧队列：worker 池（每线程一个引擎）+ 动态扩容 tuner；返回按时间序 [(t, txt)]。"""
+    q = queue.Queue()
+    results, fails = {}, []
+    done = threading.Event()
+    spawn_lock = threading.Lock()
+
+    def worker():
+        eng = _ocr_engine()
+        while True:
+            try:
+                item = q.get(timeout=0.5)
+            except queue.Empty:
+                if done.is_set():
+                    return
+                continue
+            i, path = item
+            t = round(i / fps, 2)
+            txt = None
+            for k in range(3):  # ffmpeg 落盘瞬间可能读到半截 jpg，重试兜底
+                try:
+                    txt = eng.frame(path, top, bot, w, scale)
+                    break
+                except Exception:
+                    if k == 2 or not os.path.exists(path):
+                        fails.append(i)
+                        break
+                    time.sleep(0.15)
+            if txt:
+                results[i] = (t, txt)
+
+    thr = []
+
+    def spawn():
+        th = threading.Thread(target=worker, daemon=True)
+        th.start()
+        thr.append(th)
+
+    for _ in range(workers):
+        spawn()
+
+    stop = threading.Event()
+    if auto:
+        def tuner():
+            # 注意：done 只代表「抽帧流结束」，worker 通常还有几十秒积压要消化——
+            # 扩容判断看队列积压，不看 done；tuner 存活到 worker 收工（stop 由主线程收尾时置位）
+            while not stop.wait(10.0):   # 10s 采样一次：扩容慢一步只亏几秒，省 nvidia-smi 开销
+                pending = q.qsize()
+                if pending == 0 and done.is_set():
+                    break                # 活真的干完了
+                if len(thr) >= 6 or pending <= len(thr):
+                    continue             # 没多少积压，不值得加引擎
+                st = _gpu_stat()
+                if st is None:
+                    break                # 没有 nvidia-smi：保持当前引擎数不退化
+                u, used, total = st
+                if u < 85 and (total - used) > 1200:
+                    with spawn_lock:
+                        if len(thr) < 6:
+                            spawn()
+                            log(f"OCR 动态扩容：{len(thr)} 引擎（GPU {u}%，显存 {used}/{total}MB）")
+        tuning = threading.Thread(target=tuner, daemon=True)
+        tuning.start()
+
+    try:
+        try:
+            for item in _iter_frames(tmp, proc):
+                q.put(item)
+        finally:
+            done.set()
+        for t in list(thr):              # 等 worker 清空积压
+            t.join()
+        if auto:
+            stop.set()                   # 收尾才让 tuner 退出
+            tuning.join(timeout=12)
+        with spawn_lock:         # 等 tuner 在途的 spawn 结束，线程列表才定形
+            pass
+        if fails:
+            log(f"OCR 警告：{len(fails)} 帧识别失败已跳过（如第 {min(fails)} 帧）")
+        if proc.returncode not in (0, None):
+            raise RuntimeError(f"ffmpeg 抽帧失败（退出码 {proc.returncode}）：{video}")
+        return [results[i] for i in sorted(results)]
+    except Exception:
+        proc.terminate()         # 中途出错别留孤儿 ffmpeg 占着临时目录
+        raise
+
+
+def ocr_video(video, fps=1.2, workers=None):
+    """返回 [(start,end,text)]；没有硬字幕就返回空列表。
+
+    抽帧与 OCR 流水并行（ffmpeg 边写帧边消费），引擎数自适应（2026-12-03）：
+    - 动态扩容（默认）：起步 2 引擎，tuner 每 10s 采样 nvidia-smi，
+      GPU 利用率 <85% 且显存余量 >1.2GB → 加 1 引擎，上限 6——
+      利用率接近跑满即停（不追求 100%），显存余量始终 >1.2GB 防爆
+      （OCR 阶段独享整卡，6×0.5GB 引擎 + 桌面 ~1.5GB，8GB 卡余量充足）。
+    - 静态锁定：显式传 workers 或设环境变量 OCR_WORKERS=N（上限 3）；
+      多集并跑（如有）每集固定 1 路，防止「集数×引擎」相乘爆显存。
+    """
     w, h = probe_size(video)
     # 老片硬字幕在 78%–95%；「讀名篇」这批字幕贴得更低（约 88%–96%），
     # 95% 会把字底切掉导致 RapidOCR 整行丢弃，因此统一放宽到 98%。
     top, bot = int(h * 0.78), int(h * 0.98)      # 720p → 562..706
     scale = 2560.0 / w
-    eng = Ocr()
+
+    env = os.environ.get("OCR_WORKERS", "").strip()
+    if workers is None and env.isdigit() and int(env) >= 1:
+        workers = int(env)
+    auto = workers is None
+    workers = 2 if auto else max(1, min(3, int(workers)))
+
     cues = []
     with tempfile.TemporaryDirectory() as tmp:
-        run(["ffmpeg", "-v", "error", "-y", "-i", video, "-vf", f"fps={fps}",
-             "-q:v", "2", os.path.join(tmp, "f_%05d.jpg")])
-        names = sorted(f for f in os.listdir(tmp) if f.startswith("f_"))
-        rows = []
-        for i, n in enumerate(names):
-            t = round(i / fps, 2)
-            txt = eng.frame(os.path.join(tmp, n), top, bot, w, scale)
-            if txt:
-                rows.append((t, txt))
+        proc = subprocess.Popen(
+            ["ffmpeg", "-v", "error", "-y", "-i", video, "-vf", f"fps={fps}",
+             "-q:v", "2", os.path.join(tmp, "f_%05d.jpg")],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        rows = _ocr_frames(proc, tmp, fps, top, bot, w, scale, auto, workers)
     for t, txt in rows:
         if cues and cues[-1]["text"] == txt and t - cues[-1]["end"] < 1.8:
             cues[-1]["end"] = round(t + 1 / fps, 2)
@@ -273,6 +416,22 @@ class Recognizer:
         return t.strip()
 
 
+class LazyAsr:
+    """ASR 懒加载：首次真正调用才进显存。
+
+    OCR 与 ASR 各自独占整卡（2026-12-03 用户定稿）：流程先 OCR 后 ASR，
+    OCR 阶段显存里没有 ASR 权重（~3.4GB），引擎可以放心扩容。
+    """
+
+    def __init__(self):
+        self._impl = None
+
+    def __call__(self, *a, **kw):
+        if self._impl is None:
+            self._impl = Recognizer(ASR_MODEL)
+        return self._impl(*a, **kw)
+
+
 def norm(s):
     if _CC:
         s = _CC.convert(s)          # 硬字幕是繁体、听写是简体，先统一再比
@@ -282,101 +441,6 @@ def norm(s):
 def overlap(a, b):
     A = set(norm(a))
     return len(A & set(norm(b))) / len(A) if A else 0.0
-
-
-# ------------------------------------------------------------------ LLM 校对
-SYS_PROMPT = """你系粤语字幕校对员。输入系机器听写的粤语（可能有同音错字），另附硬字幕的书面语作意思参考。
-请输出订正后的香港粤语口语字幕，规则：
-1 简体字；用 嘅 系 唔 哋 咗 冇 咁 睇 佢 嚟 啲 嗰 喎 呀 啦。
-2 参考只用来判断意思，唔好照抄书面语（「不用怕」→「唔使惊」，「十分」→「好」）。
-3 同音错字按意思改返正字。唔好扩写、唔好加原文冇嘅字、唔好合并两句做一句、唔好删减内容。
-4 只输出一行字幕，唔要解释、唔要引号、唔要编号。
-
-例1
-听写：行开啦，左鬼住晒。
-参考：走開啦！礙手礙腳！
-输出：行开啦！阻鬼住晒！
-
-例2
-听写：阿仔，你呢啲咩係食華人唔識話字？
-参考：兒子啊！你這樣只會说别人，不懂得反省自己
-输出：阿仔，你净系识话人，唔识话自己㗎？
-
-例3
-听写：我跳唔到喎，你咁肥都跳唔到啦，唔準笑，你哋。
-参考：我跳不上去／你這肥當然跳不上來啊！不許笑！
-输出：我跳唔到喎。你咁肥，当然跳唔到啦！唔准笑，你哋！"""
-
-
-class Llm:
-    def __init__(self, model, url="http://127.0.0.1:11434", ctx=4096):
-        self.model, self.url, self.ctx = model, url, ctx
-        self.ok = self._ping()
-
-    def _ping(self):
-        try:
-            urllib.request.urlopen(self.url + "/api/tags", timeout=2).read()
-            return True
-        except Exception:
-            return False
-
-    def __call__(self, text, ref="", sys_prompt=None):
-        body = {"model": self.model, "stream": False, "think": False, "keep_alive": "30m",
-                "messages": [{"role": "system", "content": sys_prompt or SYS_PROMPT},
-                             {"role": "user", "content": f"听写：{text}\n参考：{ref or '（无）'}\n输出："}],
-                "options": {"temperature": 0, "num_predict": 160, "num_ctx": self.ctx}}
-        req = urllib.request.Request(self.url + "/api/chat", data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"})
-        d = json.load(urllib.request.urlopen(req, timeout=120))
-        return d["message"]["content"].strip()
-
-
-def polish(text, ref, llm):
-    """LLM 校对 + 校验；改坏了就退回原文。"""
-    if not llm or not llm.ok or not text:
-        return text, "asr"
-    try:
-        out = llm(text, ref)
-    except Exception:
-        return text, "asr"
-    out = re.sub(r"^(输出[:：]?|字幕[:：]?)", "", out).strip().strip("\"'“”")
-    out = out.replace("\n", " ").strip()
-    out = re.sub(r"(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff])", "", out)  # 中文之间多余空格
-    if not CJK.search(out):
-        return text, "asr"
-    r = len(norm(out)) / max(1, len(norm(text)))
-    if not (0.75 <= r <= 1.3) or overlap(out, text) < 0.6:
-        return text, "asr"
-    if len(norm(out)) > len(norm(text)) + max(3, int(0.15 * len(norm(text)))):
-        return text, "asr"        # 明显加料，不用
-    return out, "llm"
-
-
-TRANS_SYS = """把粵語節目的書面語字幕改寫成香港粵語口語（简体字）。
-要求：保留原意同語氣；用 嘅 系 唔 哋 咗 冇 咁 睇 佢 嚟 啲 嗰；只輸出一行，唔要解釋。
-例：書面「他們正在向我們揮手啊」→ 口語「佢哋同我哋揮手啊！」
-例：書面「你的肚子爆炸了」→ 口語「你個肚爆咗啊！」"""
-
-
-def translate_ref(ref, llm):
-    """ASR 听不到、但画面有硬字幕时，用模型把書面語转成口语兜底。"""
-    if not llm or not llm.ok or not ref:
-        return ""
-    try:
-        body = {"model": llm.model, "stream": False, "think": False, "keep_alive": "30m",
-                "messages": [{"role": "system", "content": TRANS_SYS},
-                             {"role": "user", "content": ref}],
-                "options": {"temperature": 0, "num_predict": 160, "num_ctx": llm.ctx}}
-        req = urllib.request.Request(llm.url + "/api/chat", data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json"})
-        out = json.load(urllib.request.urlopen(req, timeout=120))["message"]["content"]
-    except Exception:
-        return ""
-    out = out.replace("\n", " ").strip().strip("\"'“”")
-    out = re.sub(r"^(输出[:：]?|字幕[:：]?|听写[:：]?)", "", out).strip()
-    if not CJK.search(out) or not (0.5 <= len(norm(out)) / max(1, len(norm(ref))) <= 2.2):
-        return ""
-    return out
 
 
 def apply_fixes(s):
@@ -512,14 +576,14 @@ PENDING = os.path.join(WORK, "待校对")
 FRESH_OCR = set()          # 预跑阶段已 OCR 过的集号（--force 下也别再 OCR 一遍）
 
 
-def mark_pending(tag, base, n_cues, n_flagged, llm_used, video_file=None):
+def mark_pending(tag, base, n_cues, n_flagged, video_file=None):
     """跑完一集留个待办卡片：下次会话里助手（或自动化）照着它接手校对。"""
     os.makedirs(PENDING, exist_ok=True)
     p = os.path.join(PENDING, f"{tag}.md")
     with open(p, "w", encoding="utf-8") as f:
         f.write(f"# {tag} 待校对\n\n")
         f.write(f"- 视频：{os.path.basename(video_file) if video_file else base + '.mp4'}\n")
-        f.write(f"- 现有字幕：{n_cues} 条（{'自动校对过' if llm_used else '纯 ASR 未校对'}）\n")
+        f.write(f"- 现有字幕：{n_cues} 条（纯 ASR 草稿，校对交给 WorkBuddy agent）\n")
         f.write(f"- 可疑行：{n_flagged} 条\n")
         f.write(f"- 对照表：_work/{tag}/report.txt\n")
         f.write(f"- 定稿写到：_work/final/{tag}.txt（每行 `起 止 文本`）\n")
@@ -557,7 +621,8 @@ def pre_ocr_all(jobs, args):
     def one(item):
         tag, video, hard_p = item
         t = time.time()
-        hard = ocr_video(video, args.ocr_fps)
+        # 集间已经 n 路并行（每路一个引擎），集内 OCR 固定单路，防止引擎数相乘爆显存
+        hard = ocr_video(video, args.ocr_fps, workers=1)
         json.dump(hard, open(hard_p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         FRESH_OCR.add(tag)
         log(f"[{tag}] OCR 完成 {len(hard)} 条，{time.time() - t:.0f}s")
@@ -571,7 +636,7 @@ def pre_ocr_all(jobs, args):
                 log(f"[{futs[fu]}] OCR 预跑失败（留给单集重试）：{e}")
 
 
-def process(job, args, asr, llm):
+def process(job, args, asr):
     tag, video, folder = job
     base = os.path.splitext(os.path.basename(video))[0]
     work = os.path.join(WORK, tag)
@@ -626,56 +691,17 @@ def process(job, args, asr, llm):
                 log(f"[{tag}] ASR {k}/{len(segs)}")
         json.dump(rows, open(asr_p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
-    # 3) 校对
-    if args.no_llm:
-        for r in rows:
-            if not r["text"] or not CJK.search(r["text"]):
-                best, best_ov = "", 0.0
-                for cs, ce, ct in r.get("ref_cues", []):
-                    o = min(r["end"], ce) - max(r["start"], cs)
-                    if o > best_ov:
-                        best, best_ov = ct, o
-                r["final"], r["src"] = (best if len(norm(best)) >= 4 else ""), "ref"
-            else:
-                r["final"], r["src"] = r["text"], "asr"
-    else:
-        log(f"[{tag}] 模型校对 {len(rows)} 段…")
-        for k, r in enumerate(rows, 1):
-            if not r["text"] or not CJK.search(r["text"]):
-                # ASR 没听到：如果画面有硬字幕，就用它翻成口语补上（标记 ref）
-                best, best_ov = "", 0.0
-                for cs, ce, ct in r.get("ref_cues", []):
-                    if len(norm(ct)) < 4:
-                        continue
-                    o = min(r["end"], ce) - max(r["start"], cs)
-                    if o > best_ov:
-                        best, best_ov = ct, o
-                if best:
-                    cand = best if len(norm(best)) <= 8 else (translate_ref(best, llm) or best)
-                    prev = next((x for x in reversed(rows[:k - 1]) if x.get("final")), None)
-                    if prev and overlap(cand, prev["final"]) > 0.75:
-                        r["final"], r["src"] = "", "dup"
-                    else:
-                        r["final"], r["src"] = cand, "ref"
-                else:
-                    r["final"], r["src"] = "", "asr"
-                continue
-            out, src = polish(r["text"], r.get("ref", ""), llm)
-            ref = r.get("ref", "")
-            if ref and len(norm(ref)) >= 4 and overlap(out, ref) < 0.18:
-                # 听写跟字幕完全对不上：多半是听错了，改用参照译口语
-                cand, best = "", -1.0
-                for cs, ce, ct in r.get("ref_cues", []):
-                    o = min(r["end"], ce) - max(r["start"], cs)     # 先看时间是否对得上
-                    v = o * 10 + overlap(r["text"], ct)
-                    if v > best:
-                        cand, best = ct, v
-                alt = translate_ref(cand, llm) if cand else ""
-                if alt and overlap(alt, cand) >= 0.35:
-                    out, src = alt, "ref2"
-            r["final"], r["src"] = out, src
-            if k % 10 == 0:
-                log(f"[{tag}] 校对 {k}/{len(rows)}")
+    # 3) 草稿整理（本地无 LLM：逐句定稿交给 WorkBuddy agent，见 SOP2 质量阶梯）
+    for r in rows:
+        if not r["text"] or not CJK.search(r["text"]):
+            best, best_ov = "", 0.0
+            for cs, ce, ct in r.get("ref_cues", []):
+                o = min(r["end"], ce) - max(r["start"], cs)
+                if o > best_ov:
+                    best, best_ov = ct, o
+            r["final"], r["src"] = (best if len(norm(best)) >= 4 else ""), "ref"
+        else:
+            r["final"], r["src"] = r["text"], "asr"
 
     # 4) 统一简繁 / 常见错字
     try:
@@ -745,7 +771,7 @@ def process(job, args, asr, llm):
                     f"   || ref: {r.get('ref','')}{flag}\n")
     try:
         n_flag = sum(1 for r in rows if r.get("ref") and overlap(r["final"], r["ref"]) < 0.3)
-        mark_pending(tag, base, len(cues), n_flag, not args.no_llm, video)
+        mark_pending(tag, base, len(cues), n_flag, video)
     except Exception as e:
         log(f"  （待办卡片写入失败：{e}）")
     log(f"[{tag}] 完成：{len(cues)} 条，用时 {time.time() - t0:.0f}s")
@@ -757,10 +783,7 @@ def main():
     ap.add_argument("targets", nargs="*", help="集号（如 11）或视频路径；留空=全部")
     ap.add_argument("--force", action="store_true", help="已有成品也重做（含 OCR/ASR）")
     ap.add_argument("--regen", action="store_true", help="复用 OCR/ASR，只重做校对与字幕")
-    ap.add_argument("--ollama", action="store_true", help="旧行为：启用本地 ollama 校对（默认关闭，校对交给 WorkBuddy agent）")
-    ap.add_argument("--no-llm", action="store_true", help="兼容旧命令：强制不做本地模型校对（现在已是默认）")
     ap.add_argument("--pinyin", action="store_true", help="旧行为：定稿前额外出广拼版 srt/ass（默认不出）")
-    ap.add_argument("--llm", default=os.environ.get("AUTO_SUB_LLM", "qwen3.5:9b"))
     ap.add_argument("--pos", default="top", choices=["top", "bottom"])
     ap.add_argument("--ocr-fps", type=float, default=1.2)
     ap.add_argument("--ocr-workers", type=int, default=3,
@@ -809,20 +832,14 @@ def main():
             log("没有可处理的视频，结束")
             return 1
 
-    # 0.5) 并行 OCR 预跑（必须在加载 ASR 之前：ASR 吃显存，两者不能同时跑）
+    # 0.5) 并行 OCR 预跑（必须在加载 ASR 之前：OCR 与 ASR 不能同时跑）
     pre_ocr_all(jobs, args)
 
-    use_llm = args.ollama and not args.no_llm
-    llm = Llm(args.llm) if use_llm else None
-    if use_llm and not llm.ok:
-        log("⚠️ 连不上 ollama，自动改为不做模型校对")
-        llm, use_llm = None, False
-    args.no_llm = not use_llm   # process() 里用它选草稿分支
-    asr = Recognizer(ASR_MODEL)
+    asr = LazyAsr()             # 懒加载：每集 process() 里 OCR 完才真正进显存（OCR 独享整卡）
     total = 0
     for job in jobs:
         try:
-            total += process(job, args, asr, llm)
+            total += process(job, args, asr)
         except Exception as e:
             log(f"❌ {job[0]} 失败：{e}")
             import traceback

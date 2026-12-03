@@ -122,7 +122,9 @@ $PY _work/tv/eprun.py <tag> deliver                # 验收+交付
 ├── setup_env.py               # 一键配置：依赖/ffmpeg/ASR 模型 + 环境自检
 ├── 环境自检.py                 # 一键环境自检
 ├── auto_sub.py / check_av.py  # SOP2 听写管线：草稿 SRT + 画面中字参照 / 音画体检闸门
+├── suspicious_wins.py / merge_fix.py  # SOP2 可疑行细听窗口清单 / 合并定稿批 fix_partN.py
 ├── txt2srt.py / build_videos.py   # SOP2 定稿行→SRT / NVENC 烧录
+├── ass3.py / burn3.py         # SOP2 方案C 三行注音：装配（拼音/粤字贴顶+解释贴中字上）/ 烧录
 ├── tv_ocr.py                  # 硬字幕 OCR（字幕带检测/多帧投票/繁体模型）
 ├── tv_fuse.py / ocr2yue.py    # OCR cue 融合 + 初步粤拼（含粤字保护的简繁归一）
 ├── asr_yue.py / tv_asr*.py    # Qwen3-ASR 本地听写（静音切分/逐窗进度）
@@ -141,7 +143,7 @@ $PY _work/tv/eprun.py <tag> deliver                # 验收+交付
 │   ├── prompt_pangao_v2.md    # 判稿 agent 作业规范
 │   └── README.md              # 命令手册 + 效率纪律（唯一通用手册）
 ├── docs/
-│   ├── 四层字幕流程.md          # 完整 SOP（三道关原理 / 注释方案）
+│   ├── SOP1_粤字转拼音.md      # 完整 SOP1（三道关原理 / 注释方案）
 │   ├── 定稿规范.md             # 判稿 agent 写 fix*.py 的规范
 │   ├── 工作流程可视化.html      # 浏览器打开的可视化流程板
 │   ├── screenshot.png          # 版式一·粤拼版演示
@@ -157,7 +159,7 @@ $PY _work/tv/eprun.py <tag> deliver                # 验收+交付
 | 文档 | 内容 |
 |---|---|
 | [docs/SOP1_粤字转拼音.md](docs/SOP1_粤字转拼音.md) | **SOP1**：源片自带粤语硬字幕（港剧/电影）。画面粤字 = 唯一文本真值，OCR+ASR 融合 + 三道关 |
-| [docs/SOP2_中字转拼音.md](docs/SOP2_中字转拼音.md) | **SOP2**：源片自带普通话中字（教育动画等）。音频 = 真值、画面中字仅参照，ASR 定稿 + 烧录 |
+| [docs/SOP2_中字转拼音.md](docs/SOP2_中字转拼音.md) | **SOP2**：源片自带普通话中字（教育动画/粤音剧集）。音频 = 真值、画面中字仅参照；agent 定稿 + L3 交叉抽验 + 三行注音（方案C） |
 | [_work/tv/README.md](_work/tv/README.md) | 唯一通用手册：命令 + 配置 + 效率纪律（抽帧提速 / 进度输出 / agent 派工纪律） |
 | [docs/定稿规范.md](docs/定稿规范.md) | 判稿 agent 写 fix*.py 的格式与边界 |
 | [docs/工作流程可视化.html](docs/工作流程可视化.html) | 浏览器打开的可视化流程板 |
