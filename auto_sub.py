@@ -257,12 +257,35 @@ def _gpu_stat():
         return None
 
 
-def _ocr_frames(proc, tmp, fps, top, bot, w, scale, auto, workers):
-    """消费抽帧队列：worker 池（每线程一个引擎）+ 动态扩容 tuner；返回按时间序 [(t, txt)]。"""
+def _ocr_frames(proc, tmp, fps, top, bot, w, scale, auto, workers, partial_path=None):
+    """消费抽帧队列：worker 池（每线程一个引擎）+ 动态扩容 tuner；返回按时间序 [(t, txt)]。
+
+    断点续传（2026-12-04）：partial_path 指向 jsonl，每帧识别成功即追加落盘；
+    重跑时先读入已完成帧（帧号→文本），这些帧不再入队识别，只补未完成帧。
+    """
     q = queue.Queue()
     results, fails = {}, []
     done = threading.Event()
     spawn_lock = threading.Lock()
+    save_lock = threading.Lock()
+    save_f = None
+    if partial_path:
+        try:
+            with open(partial_path, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    d = json.loads(line)
+                    results[int(d["i"])] = (d["t"], d["txt"])
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            log(f"OCR 断点文件读取失败（忽略，从头识别）：{e}")
+            results = {}
+        if results:
+            log(f"OCR 断点续传：已有 {len(results)} 帧识别结果，跳过重识")
+        save_f = open(partial_path, "a", encoding="utf-8")
 
     def worker():
         eng = _ocr_engine()
@@ -287,6 +310,10 @@ def _ocr_frames(proc, tmp, fps, top, bot, w, scale, auto, workers):
                     time.sleep(0.15)
             if txt:
                 results[i] = (t, txt)
+                if save_f:
+                    with save_lock:
+                        save_f.write(json.dumps({"i": i, "t": t, "txt": txt}, ensure_ascii=False) + "\n")
+                        save_f.flush()
 
     thr = []
 
@@ -324,6 +351,8 @@ def _ocr_frames(proc, tmp, fps, top, bot, w, scale, auto, workers):
     try:
         try:
             for item in _iter_frames(tmp, proc):
+                if item[0] in results:   # 断点已有该帧，跳过识别
+                    continue
                 q.put(item)
         finally:
             done.set()
@@ -342,9 +371,15 @@ def _ocr_frames(proc, tmp, fps, top, bot, w, scale, auto, workers):
     except Exception:
         proc.terminate()         # 中途出错别留孤儿 ffmpeg 占着临时目录
         raise
+    finally:
+        if save_f:
+            try:
+                save_f.close()
+            except Exception:
+                pass
 
 
-def ocr_video(video, fps=1.2, workers=None):
+def ocr_video(video, fps=1.2, workers=None, partial_path=None):
     """返回 [(start,end,text)]；没有硬字幕就返回空列表。
 
     抽帧与 OCR 流水并行（ffmpeg 边写帧边消费），引擎数自适应（2026-12-03）：
@@ -368,12 +403,15 @@ def ocr_video(video, fps=1.2, workers=None):
     workers = 2 if auto else max(1, min(3, int(workers)))
 
     cues = []
-    with tempfile.TemporaryDirectory(dir=TMPROOT) as tmp:
-        proc = subprocess.Popen(
-            ["ffmpeg", "-v", "error", "-y", "-i", video, "-vf", f"fps={fps}",
-             "-q:v", "2", os.path.join(tmp, "f_%05d.jpg")],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        rows = _ocr_frames(proc, tmp, fps, top, bot, w, scale, auto, workers)
+    # 2026-12-04 用户定稿：跑批过程中不做批量删除（沙箱拦截 >50 文件的删除会导致进程退出），
+    # 临时目录保留，由主助手在任务收尾统一清理 _work/tmp/。
+    tmp = tempfile.mkdtemp(dir=TMPROOT)
+    log(f"[tmp] OCR 抽帧目录 {tmp}（收尾统一清理）")
+    proc = subprocess.Popen(
+        ["ffmpeg", "-v", "error", "-y", "-i", video, "-vf", f"fps={fps}",
+         "-q:v", "2", os.path.join(tmp, "f_%05d.jpg")],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    rows = _ocr_frames(proc, tmp, fps, top, bot, w, scale, auto, workers, partial_path=partial_path)
     for t, txt in rows:
         if cues and cues[-1]["text"] == txt and t - cues[-1]["end"] < 1.8:
             cues[-1]["end"] = round(t + 1 / fps, 2)
@@ -624,8 +662,11 @@ def pre_ocr_all(jobs, args):
         tag, video, hard_p = item
         t = time.time()
         # 集间已经 n 路并行（每路一个引擎），集内 OCR 固定单路，防止引擎数相乘爆显存
-        hard = ocr_video(video, args.ocr_fps, workers=1)
+        partial_p = os.path.join(WORK, tag, "ocr_partial.jsonl")
+        hard = ocr_video(video, args.ocr_fps, workers=1, partial_path=partial_p)
         json.dump(hard, open(hard_p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        if os.path.exists(partial_p):
+            os.remove(partial_p)     # 单文件删除，不触发批量拦截
         FRESH_OCR.add(tag)
         log(f"[{tag}] OCR 完成 {len(hard)} 条，{time.time() - t:.0f}s")
 
@@ -651,8 +692,11 @@ def process(job, args, asr):
         hard = json.load(open(hard_p, encoding="utf-8"))
     else:
         log(f"[{tag}] OCR 硬字幕…")
-        hard = ocr_video(video)
+        partial_p = os.path.join(work, "ocr_partial.jsonl")
+        hard = ocr_video(video, partial_path=partial_p)
         json.dump(hard, open(hard_p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        if os.path.exists(partial_p):
+            os.remove(partial_p)     # 单文件删除，不触发批量拦截；断点使命完成
     chars = sum(len(h["text"]) for h in hard)
     have_ref = len(hard) >= 5 and chars >= 30
     radical = ""
@@ -669,13 +713,36 @@ def process(job, args, asr):
     if os.path.exists(asr_p) and not args.force:
         rows = json.load(open(asr_p, encoding="utf-8"))
     else:
-        with tempfile.TemporaryDirectory(dir=TMPROOT) as tmp:
-            wp = os.path.join(tmp, "a.wav")
-            extract_wav(video, wp)
-            wav, sr = read_wav(wp)
+        tmp = tempfile.mkdtemp(dir=TMPROOT)  # 收尾统一清理，不在跑批中删除
+        log(f"[tmp] ASR 音频目录 {tmp}（收尾统一清理）")
+        wp = os.path.join(tmp, "a.wav")
+        extract_wav(video, wp)
+        wav, sr = read_wav(wp)
         segs = split_on_silence(wav, sr)
         rows = []
+        # 断点续传（2026-12-04）：每段听写完即追加 asr_partial.jsonl，
+        # 中断重跑按段号跳过已完成段（split_on_silence 确定性，段号稳定）
+        asr_partial = os.path.join(work, "asr_partial.jsonl")
+        done_segs = {}
+        try:
+            with open(asr_partial, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line:
+                        d = json.loads(line)
+                        done_segs[int(d["k"])] = d["row"]
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            log(f"ASR 断点文件读取失败（忽略，从头听写）：{e}")
+            done_segs = {}
+        if done_segs:
+            log(f"[{tag}] ASR 断点续传：已有 {len(done_segs)}/{len(segs)} 段，跳过已完成")
+        save_f = open(asr_partial, "a", encoding="utf-8")
         for k, (a, b) in enumerate(segs, 1):
+            if k in done_segs:
+                rows.append(done_segs[k])
+                continue
             near = [h for h in hard if h["end"] > a - 2.5 and h["start"] < b + 2.5] if have_ref else []
             refs = []
             for h in near:
@@ -689,9 +756,14 @@ def process(job, args, asr):
                 txt = asr(wav[int(aa * sr):int(bb * sr)], "", radical)
             rows.append({"start": round(a, 2), "end": round(b, 2), "text": txt, "ref": ref,
                          "ref_cues": [[h["start"], h["end"], h["text"]] for h in near]})
+            save_f.write(json.dumps({"k": k, "row": rows[-1]}, ensure_ascii=False) + "\n")
+            save_f.flush()
             if k % 10 == 0 or k == len(segs):
                 log(f"[{tag}] ASR {k}/{len(segs)}")
+        save_f.close()
         json.dump(rows, open(asr_p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        if os.path.exists(asr_partial):
+            os.remove(asr_partial)   # 单文件删除，不触发批量拦截；断点使命完成
 
     # 3) 草稿整理（本地无 LLM：逐句定稿交给 WorkBuddy agent，见 SOP2 质量阶梯）
     for r in rows:
