@@ -34,6 +34,8 @@ from rapidocr_onnxruntime import RapidOCR  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(ROOT, "港剧工作区")
+TMPROOT = os.path.join(ROOT, "_work", "tmp")   # 临时文件留在项目目录内
+os.makedirs(TMPROOT, exist_ok=True)
 MIN_SCORE = 0.55
 MIN_WHITE = 0.05     # 硬字幕的白字像素占比（叠在亮背景上时会掉到 0.1）
 DIFF_TH = 0.006      # 白字掩膜平均差：跟「上一次真认过的那帧」比，慢慢淡入也能发现
@@ -270,47 +272,50 @@ def main():
             else probe_band(args.video, total))
     print(f"[字幕带] y={band[0]}..{band[1]}  时长 {total:.1f}s  fps={args.fps}", flush=True)
 
-    with tempfile.TemporaryDirectory() as tmp:
-        names = extract(args.video, args.fps, band, tmp, args.start, args.dur)
-        print(f"[抽帧] {len(names)} 帧", flush=True)
-        # 阶段一：只用白字掩膜判定哪些帧要真 OCR（纯 CPU）。
-        # 判定只依赖「上次真认过的那帧」的签名，不依赖 OCR 结果，所以可以
-        # 先把待认帧全挑出来，再并发认，最后按原序回填 —— 结果与串行一致。
-        need, todo = [], []
-        prev_sig, last_ocr = None, -999
-        for i, n in enumerate(names):
-            sig = white_sig(os.path.join(tmp, n))
-            changed = prev_sig is None or np.abs(sig - prev_sig).mean() >= DIFF_TH
-            if changed or i - last_ocr >= FORCE_EVERY:
-                need.append(True)
-                todo.append(i)
-                last_ocr = i
-                prev_sig = sig      # 参照帧换成当前帧，淡入累积差才不会被吃掉
-            else:
-                need.append(False)
-
-        # 阶段二：并发认字
-        found = {}
-        n_ocr = len(todo)
-        print(f"[识别] 实际 OCR {n_ocr}/{len(names)} 帧（{100 * n_ocr / max(1, len(names)):.0f}%）"
-              f"  workers={args.workers}", flush=True)
-        if args.workers > 1:
-            with ThreadPoolExecutor(max_workers=args.workers) as ex:
-                futs = {ex.submit(frame_text, os.path.join(tmp, names[i])): i for i in todo}
-                for done, f in enumerate(as_completed(futs), 1):
-                    found[futs[f]] = f.result()
-                    if done % 100 == 0:
-                        print(f"  {done}/{n_ocr}", flush=True)
+    # 任务进行中禁止批量删除（2026-12-04 用户定稿）：抽帧目录保留在 _work/tmp/，
+    # TemporaryDirectory 退出时会一次删上万帧，可能触发沙箱批量删除拦截导致进程退出。
+    tmp = tempfile.mkdtemp(dir=TMPROOT)
+    print(f"[tmp] OCR 抽帧目录 {tmp}（收尾统一清理）", flush=True)
+    names = extract(args.video, args.fps, band, tmp, args.start, args.dur)
+    print(f"[抽帧] {len(names)} 帧", flush=True)
+    # 阶段一：只用白字掩膜判定哪些帧要真 OCR（纯 CPU）。
+    # 判定只依赖「上次真认过的那帧」的签名，不依赖 OCR 结果，所以可以
+    # 先把待认帧全挑出来，再并发认，最后按原序回填 —— 结果与串行一致。
+    need, todo = [], []
+    prev_sig, last_ocr = None, -999
+    for i, n in enumerate(names):
+        sig = white_sig(os.path.join(tmp, n))
+        changed = prev_sig is None or np.abs(sig - prev_sig).mean() >= DIFF_TH
+        if changed or i - last_ocr >= FORCE_EVERY:
+            need.append(True)
+            todo.append(i)
+            last_ocr = i
+            prev_sig = sig      # 参照帧换成当前帧，淡入累积差才不会被吃掉
         else:
-            for i in todo:
-                found[i] = frame_text(os.path.join(tmp, names[i]))
+            need.append(False)
 
-        rows = []
-        prev = {"text": "", "score": 0.0, "y": 0, "white": 0.0, "agree": True}
-        for i in range(len(names)):
-            cur = found[i] if need[i] else prev
-            rows.append({"t": i / args.fps, **cur})
-            prev = cur
+    # 阶段二：并发认字
+    found = {}
+    n_ocr = len(todo)
+    print(f"[识别] 实际 OCR {n_ocr}/{len(names)} 帧（{100 * n_ocr / max(1, len(names)):.0f}%）"
+          f"  workers={args.workers}", flush=True)
+    if args.workers > 1:
+        with ThreadPoolExecutor(max_workers=args.workers) as ex:
+            futs = {ex.submit(frame_text, os.path.join(tmp, names[i])): i for i in todo}
+            for done, f in enumerate(as_completed(futs), 1):
+                found[futs[f]] = f.result()
+                if done % 100 == 0:
+                    print(f"  {done}/{n_ocr}", flush=True)
+    else:
+        for i in todo:
+            found[i] = frame_text(os.path.join(tmp, names[i]))
+
+    rows = []
+    prev = {"text": "", "score": 0.0, "y": 0, "white": 0.0, "agree": True}
+    for i in range(len(names)):
+        cur = found[i] if need[i] else prev
+        rows.append({"t": i / args.fps, **cur})
+        prev = cur
 
     # 1) 相邻帧归并成「运行段」：相似即同一条（容 1 字差异）
     runs = []
