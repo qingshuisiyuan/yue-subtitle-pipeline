@@ -69,7 +69,8 @@ L3 疑点定向裸听裁定+回改 → **最后才 ass3.py --gloss → burn3.py�
    `外来媳妇本地郎_第1季EP12.mkv`→`外外来`。缓存 `_work/<tag>/`、细听 `港剧工作区/<tag>/`。
 5. 查/写 `港剧工作区/GPU占用.md`（写明哪一步、哪个工具、开始时间）。
 6. **临时文件纪律（2026-12-04 用户定稿）**：所有中间/临时文件一律放项目目录
-   `_work/tmp/`（auto_sub / burn3 / tv_asr_win 已改为该目录并自动清理）；
+   `_work/tmp/`（burn3 / tv_asr_win 用后自动清理；auto_sub 的抽帧/音频目录刻意
+   保留到任务收尾，供断点续传，由主助手统一清理）；
    🚫 禁止写到系统临时目录或其他项目外路径。任务收尾由主助手判断是否删除。
 
 ---
@@ -90,6 +91,13 @@ L3 疑点定向裸听裁定+回改 → **最后才 ass3.py --gloss → burn3.py�
   - 日志里 `[opus] Error parsing Opus packet header`（bilibili 片源个别坏包，全片 1–2 条）
     **无害可忽略**（实测 44 分钟音轨仅 1 条）。
   - ① 全程 GPU 串行：44 分钟一集约 15–20 分钟。
+  - **断点续传（2026-12-04）**：OCR 每帧识别成功即写 `_work/<tag>/ocr_partial.jsonl`，
+    ASR 每段完成即写 `_work/<tag>/asr_partial.jsonl`；**中断后原命令重跑即可**，
+    自动跳过已完成帧/段（OCR 按帧号，ASR 按段号；段号由 `split_on_silence` 确定性生成）。
+    正常跑完 partial 文件自动删除；日志出现「OCR 断点续传：已有 N 帧」或
+    「ASR 断点续传：已有 N/M 段，跳过已完成」即表示断点生效。
+    要彻底从头识别，先手动删这两个 partial 文件再跑。
+    🚫 不要为了「干净」提前删 `_work/<tag>/` 缓存——那是断点的唯一依据。
 - report.txt 每行格式 `起-止 [来源] 听写 || ref: 中字OCR`，带三向对照；
   `<<< 可疑` 行（ASR 与中字重叠率<0.3）必须细听或抽帧核实。
 - ② 产出 `_work/<tag>/report_wins.txt`（窗口清单）与 `港剧工作区/<tag>/asr_win.json`
@@ -317,6 +325,9 @@ burn3.py：`python burn3.py <视频> <ass> <输出.mp4> [--cpu]`（NVENC h264，
     让 libass 走相对名 `sub.ass`，若传中文**相对**视频路径，ffmpeg 会在临时目录下
     解析失败报 `Illegal byte sequence`。已在 `build_videos.ffmpeg_burn` 源头对
     `video/out` 做 `abspath`，调用方无需再管。
+12. **auto_sub 中断（断电/关窗/进程被杀）直接原命令重跑**：已完成的 OCR 帧与 ASR 段
+    自动跳过（`_work/<tag>/ocr_partial.jsonl` / `asr_partial.jsonl`）。不要换 tag、
+    不要删缓存，否则断点失效从头再跑；正常跑完 partial 会自动清理。详见第二节 ①。
 
 ---
 
