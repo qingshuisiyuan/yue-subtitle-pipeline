@@ -13,6 +13,8 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+TMPROOT = os.path.join(ROOT, "_work", "tmp")   # 临时文件留在项目目录内
+os.makedirs(TMPROOT, exist_ok=True)
 sys.path.insert(0, ROOT)
 from build_videos import ffmpeg_burn  # noqa: E402
 
@@ -26,7 +28,7 @@ def main():
     args = ap.parse_args()
     out = os.path.abspath(args.out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="assburn_") as td:
+    with tempfile.TemporaryDirectory(prefix="assburn_", dir=TMPROOT) as td:
         ffmpeg_burn(args.video, args.ass, td, out, gpu=not args.cpu, aac=False)
     print(f"[完成] {os.path.getsize(out) / 1024 / 1024:.1f} MB -> {args.out}")
     return 0

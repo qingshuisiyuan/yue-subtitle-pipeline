@@ -44,6 +44,8 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(ROOT, "_work")
+TMPROOT = os.path.join(WORK, "tmp")   # 临时文件一律落在项目目录，收尾自动清理
+os.makedirs(TMPROOT, exist_ok=True)
 sys.path.insert(0, ROOT)
 from check_av import describe as av_check  # noqa: E402  音画时长闸门（第一步）
 _ASR_LOCAL = os.path.join(ROOT, "models", "Qwen3-ASR-1.7B-hf")
@@ -366,7 +368,7 @@ def ocr_video(video, fps=1.2, workers=None):
     workers = 2 if auto else max(1, min(3, int(workers)))
 
     cues = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=TMPROOT) as tmp:
         proc = subprocess.Popen(
             ["ffmpeg", "-v", "error", "-y", "-i", video, "-vf", f"fps={fps}",
              "-q:v", "2", os.path.join(tmp, "f_%05d.jpg")],
@@ -667,7 +669,7 @@ def process(job, args, asr):
     if os.path.exists(asr_p) and not args.force:
         rows = json.load(open(asr_p, encoding="utf-8"))
     else:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(dir=TMPROOT) as tmp:
             wp = os.path.join(tmp, "a.wav")
             extract_wav(video, wp)
             wav, sr = read_wav(wp)

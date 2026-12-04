@@ -24,6 +24,8 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(ROOT, "成品粤语字幕")
+TMPROOT = os.path.join(ROOT, "_work", "tmp")   # 临时文件留在项目目录内
+os.makedirs(TMPROOT, exist_ok=True)
 JINXING = os.path.join(ROOT, "进行中")
 LIB_KEY = {"史": "學歷史", "初": "初小", "高": "高小"}
 VIDEO_EXT = (".mp4", ".mkv", ".m4v", ".mov")
@@ -106,6 +108,10 @@ def ffmpeg_burn(video, ass_src, tmpdir, out, gpu=True, aac=False):
     实测 13 集 3 分钟片：CPU libx264 veryfast 11.1s / NVENC 4.6s（快 2.4x）。
     不要加 -hwaccel cuda！字幕滤镜要 CPU 帧，GPU↔CPU 来回搬运反而变 10.9s。
     """
+    # 本函数用 cwd=tmpdir 执行 ffmpeg 让 libass 用相对名；所以输入视频必须绝对化，
+    # 否则「中文相对路径」会在 tmpdir 下解析失败（Illegal byte sequence）。
+    video = os.path.abspath(video)
+    out = os.path.abspath(out)
     tmp_ass = os.path.join(tmpdir, "sub.ass")
     shutil.copyfile(ass_src, tmp_ass)
     vf = "subtitles=sub.ass:fontsdir=."
@@ -138,7 +144,7 @@ def main():
 
     os.makedirs(OUT_DIR, exist_ok=True)
     schemes = list(SCHEMES) if args.scheme == "both" else [args.scheme]
-    tmpdir = tempfile.mkdtemp(prefix="assburn_")
+    tmpdir = tempfile.mkdtemp(prefix="assburn_", dir=TMPROOT)
     tasks, errors = [], []
 
     try:

@@ -23,6 +23,8 @@ sys.path.insert(0, ROOT)
 from asr_yue import MODEL, Recognizer, extract_wav, read_wav, split_on_silence  # noqa: E402
 
 WORK = os.path.join(ROOT, "港剧工作区")
+TMPROOT = os.path.join(ROOT, "_work", "tmp")   # 临时文件留在项目目录内
+os.makedirs(TMPROOT, exist_ok=True)
 MAX_SEG = 12.0     # 超过这个长度的段（多半是配乐/歌曲）不参与融合
 
 
@@ -36,7 +38,7 @@ def main():
     outdir = os.path.join(WORK, args.tag)
     os.makedirs(outdir, exist_ok=True)
 
-    tmp = os.path.join(tempfile.gettempdir(), f"tvasr_{os.getpid()}.wav")
+    tmp = os.path.join(TMPROOT, f"tvasr_{os.getpid()}.wav")
     extract_wav(args.video, tmp)
     wav, sr = read_wav(tmp)
     segs = split_on_silence(wav, sr)

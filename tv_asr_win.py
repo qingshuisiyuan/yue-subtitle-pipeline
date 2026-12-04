@@ -16,6 +16,8 @@ sys.path.insert(0, ROOT)
 from asr_yue import MODEL, Recognizer, extract_wav, read_wav  # noqa: E402
 
 WORK = os.path.join(ROOT, "港剧工作区")
+TMPROOT = os.path.join(ROOT, "_work", "tmp")   # 临时文件留在项目目录内
+os.makedirs(TMPROOT, exist_ok=True)
 WIN = 3.0
 
 
@@ -31,7 +33,7 @@ def main():
 
     d = os.path.join(WORK, tag)
     os.makedirs(d, exist_ok=True)
-    tmp = os.path.join(tempfile.gettempdir(), "tvwin_%d.wav" % os.getpid())
+    tmp = os.path.join(TMPROOT, "tvwin_%d.wav" % os.getpid())
     extract_wav(video, tmp)
     wav, sr = read_wav(tmp)
     rec = Recognizer(MODEL, "")

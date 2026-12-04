@@ -136,6 +136,8 @@ $PY _work/tv/eprun.py <tag> deliver                # 验收+交付
 │   ├── eprun.py               # 单一起点运行器：eprun.py <tag> <step>
 │   ├── src_config.py          # 片源参数集中配置（换片源只改这里）
 │   ├── triage / sweep_frames / merge_truth / check_truth / split_suspicion …
+│   ├── split_zhongzi.py       # SOP2 切批助手（SRT/report/asr_win 按批切片）
+│   ├── merge_gloss.py         # SOP2 合并 gloss_partN.json 并校验命中定稿
 │   ├── zoom_full / select_zoom_v2 / apply_zoom    # zoom 流程
 │   ├── deliver.py / mine_quirks.py                # 交付 / 易错字挖掘
 │   ├── prompt_chaoshi_v2.md   # 抄字 agent 作业规范
