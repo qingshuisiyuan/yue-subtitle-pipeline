@@ -17,19 +17,19 @@ TV = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TV)
 import src_config as CFG
 WORK = os.path.join(ROOT, '港剧工作区')
-OUT = os.path.join(ROOT, '成品粤语字幕')
 tag = sys.argv[1]
 SRC = CFG.srcdir_for(tag)
 V = CFG.video_for(tag)
 WK = os.path.join(WORK, tag)
+os.makedirs(SRC, exist_ok=True)
 for ver in ('广拼','粤拼'):
     f = f'{tag}_{ver}硬字幕.mp4'
-    shutil.copy2(os.path.join(WK,f), os.path.join(OUT,f))
-    print(f, round(os.path.getsize(os.path.join(OUT,f))/1e6,1), 'MB -> 成品粤语字幕/')
+    shutil.copy2(os.path.join(WK,f), os.path.join(SRC,f))
+    print(f, round(os.path.getsize(os.path.join(SRC,f))/1e6,1), 'MB -> 源片夹')
 def dur(p):
     r = subprocess.run(['ffprobe','-v','error','-show_entries','format=duration','-of','json',p], capture_output=True, text=True)
     return float(json.loads(r.stdout)['format']['duration'])
-d1, d0 = dur(os.path.join(OUT,f'{tag}_广拼硬字幕.mp4')), dur(V)
+d1, d0 = dur(os.path.join(SRC,f'{tag}_广拼硬字幕.mp4')), dur(V)
 print(f'时长 成品={d1:.3f} 原片={d0:.3f} 差={d1-d0:+.3f}s')
 L = {x['i']:x for x in json.load(open(os.path.join(WK,'lines.json'),encoding='utf-8'))}
 ids = [i for i in (1, len(L)//4, len(L)//2, len(L)-5) if i in L]
@@ -43,7 +43,7 @@ for i in ids:
     t = (L[i]['start']+L[i]['end'])/2
     for ver in ('广拼','粤拼'):
         o = os.path.join(tmp, f'{i}_{ver}.png')
-        subprocess.run(['ffmpeg','-v','error','-y','-ss',f'{t:.2f}','-i',os.path.join(OUT,f'{tag}_{ver}硬字幕.mp4'),'-frames:v','1',o], capture_output=True)
+        subprocess.run(['ffmpeg','-v','error','-y','-ss',f'{t:.2f}','-i',os.path.join(SRC,f'{tag}_{ver}硬字幕.mp4'),'-frames:v','1',o], capture_output=True)
         done += 1
         print(f'[抽帧] {done}/{n_frames} {os.path.basename(o)} ' + ('OK' if os.path.isfile(o) else 'FAIL'), flush=True)
 for ver in ('广拼','粤拼'):

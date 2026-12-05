@@ -21,6 +21,7 @@ for _p in (
         sys.path.insert(0, _p)
 
 FINAL = os.path.join(ROOT, "港剧工作区", "final")
+EDU_JINXING = os.environ.get("YUE_EDU_JINXING", os.path.join(ROOT, "港剧工作区", "教育片", "进行中"))
 MIN_DUR = 0.7
 
 
@@ -33,10 +34,11 @@ def ts(t):
 
 
 def ep_dir(ep):
-    for d in sorted(os.listdir(ROOT)):
-        if d.startswith(ep + "_") and os.path.isdir(os.path.join(ROOT, d)):
-            return os.path.join(ROOT, d)
-    raise SystemExit(f"找不到第 {ep} 集目录")
+    if os.path.isdir(EDU_JINXING):
+        for d in sorted(os.listdir(EDU_JINXING)):
+            if d.startswith(ep + "_") and os.path.isdir(os.path.join(EDU_JINXING, d)):
+                return os.path.join(EDU_JINXING, d)
+    raise SystemExit(f"找不到第 {ep} 集目录（扫描: {EDU_JINXING}）")
 
 
 def main():

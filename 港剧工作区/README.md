@@ -11,6 +11,7 @@
 | `quirks_global.json` | 全局易错字账本：`{"merged": {src: tgt}, "by_ep": {...}}`，triage/check_truth 读它做归一 | `mine_quirks.py` |
 | `GPU占用.md` | GPU 占用状态（**自动生成，仅供人看，不要手工写**） | `脚本/公共/gpu_lock.py` |
 | `logs/gpu_lock-YYYYMMDD.log` | GPU 锁日志（按天分文件，保留 7 天、单日 1MB 上限） | `gpu_lock.py` |
+| `教育片/` | 老教育片管线数据：`进行中/<片库>/`（源片+SRT）、`成品/`（烧录 MP4）。可用 `YUE_EDU_ROOT` / `YUE_EDU_OUT` / `YUE_EDU_JINXING` 覆盖 | 老教育片脚本 |
 
 ## 说明
 

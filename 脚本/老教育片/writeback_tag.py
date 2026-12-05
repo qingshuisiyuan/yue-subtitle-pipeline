@@ -22,7 +22,7 @@ for _p in (
 
 FINAL = os.path.join(ROOT, "港剧工作区", "final")
 PENDING = os.path.join(ROOT, "港剧工作区", "待校对")
-JINXING = os.path.join(ROOT, "进行中")
+JINXING = os.environ.get("YUE_EDU_JINXING", os.path.join(ROOT, "港剧工作区", "教育片", "进行中"))
 MIN_DUR = 0.7
 
 # 前缀 -> 进行中片库目录的关键字
@@ -41,6 +41,8 @@ def find_lib(prefix):
     key = LIB_KEY.get(prefix)
     if not key:
         raise SystemExit(f"未知前缀 {prefix}")
+    if not os.path.isdir(JINXING):
+        raise SystemExit(f"教育片数据目录不存在：{JINXING}（可用 YUE_EDU_JINXING 指定）")
     hits = [d for d in os.listdir(JINXING)
             if key in d and os.path.isdir(os.path.join(JINXING, d))]
     if len(hits) != 1:

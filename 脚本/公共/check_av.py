@@ -40,6 +40,8 @@ for _p in (
 
 TOL = 0.1          # 允许的音画时长差（秒）
 SR = 8000          # 解码取样率，只为数长度，8k 足够
+# 老教育片批量体检目录（新集请用 --file，或不填参数时在此目录扫描）
+EDU_JINXING = os.environ.get("YUE_EDU_JINXING", os.path.join(ROOT, "港剧工作区", "教育片", "进行中"))
 
 
 def video_duration(path):
@@ -104,13 +106,15 @@ def describe(path):
 
 def ep_dirs(eps):
     out = []
-    for d in sorted(os.listdir(ROOT)):
-        if not os.path.isdir(os.path.join(ROOT, d)):
+    if not os.path.isdir(EDU_JINXING):
+        return out
+    for d in sorted(os.listdir(EDU_JINXING)):
+        if not os.path.isdir(os.path.join(EDU_JINXING, d)):
             continue
         m = re.match(r"^(\d{2})_", d)
         if not m or (eps and m.group(1) not in eps):
             continue
-        vids = sorted(glob.glob(os.path.join(ROOT, d, "*.mp4")))
+        vids = sorted(glob.glob(os.path.join(EDU_JINXING, d, "*.mp4")))
         if vids:
             out.append((m.group(1), vids[0]))
     return out
@@ -129,7 +133,7 @@ def main():
 
     targets = ep_dirs(set(args.eps))
     if not targets:
-        print("没找到含 mp4 的集目录")
+        print(f"没找到含 mp4 的集目录（扫描: {EDU_JINXING}；单文件请用 --file）")
         return 1
 
     bad = []

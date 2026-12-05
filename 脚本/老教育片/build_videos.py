@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-把两套 ASS 字幕分别烧录成 720p 硬字幕 MP4，输出到 成品粤语字幕/。
+把两套 ASS 字幕分别烧录成 720p 硬字幕 MP4，输出到 港剧工作区/教育片/成品/。
+（可用环境变量 YUE_EDU_ROOT / YUE_EDU_OUT 覆盖数据根与输出目录）
 
 命名：NN_短名_广拼硬字幕.mp4 / NN_短名_粤拼硬字幕.mp4
 用法：
@@ -34,10 +35,11 @@ for _p in (
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-OUT_DIR = os.path.join(ROOT, "成品粤语字幕")
+EDU_ROOT = os.environ.get("YUE_EDU_ROOT", os.path.join(ROOT, "港剧工作区", "教育片"))
+OUT_DIR = os.environ.get("YUE_EDU_OUT", os.path.join(EDU_ROOT, "成品"))
 TMPROOT = os.path.join(ROOT, "港剧工作区", "tmp")   # 临时文件留在项目目录内
 os.makedirs(TMPROOT, exist_ok=True)
-JINXING = os.path.join(ROOT, "进行中")
+JINXING = os.environ.get("YUE_EDU_JINXING", os.path.join(EDU_ROOT, "进行中"))
 LIB_KEY = {"史": "學歷史", "初": "初小", "高": "高小"}
 VIDEO_EXT = (".mp4", ".mkv", ".m4v", ".mov")
 sys.path.insert(0, ROOT)
@@ -70,22 +72,28 @@ def short_name_from_video(filename):
 def discover(tags=()):
     """返回 [(集号, 短名, 集目录, 主SRT路径, 视频路径, 音轨是否需转AAC), ...]"""
     eps = []
-    for d in sorted(glob.glob(os.path.join(ROOT, "[0-9][0-9]_*"))):
-        if not os.path.isdir(d):
-            continue
-        name = os.path.basename(d)
-        m = EP_RE.match(name)
-        if not m:
-            print(f"[跳过] 目录名无法解析: {name}", file=sys.stderr)
-            continue
-        ep, short = m.group(1), m.group(2)
-        srts = [p for p in glob.glob(os.path.join(d, "*.srt")) if "版" not in os.path.basename(p)]
-        if not srts:
-            print(f"[跳过] 没有主 SRT: {name}", file=sys.stderr)
-            continue
-        vids = [p for p in glob.glob(os.path.join(d, "*.mp4"))]
-        eps.append((ep, short, d, srts[0], vids[0] if vids else None, False))
+    if not os.path.isdir(JINXING):
+        print(f"[跳过] 教育片数据目录不存在: {JINXING}", file=sys.stderr)
+    else:
+        for d in sorted(glob.glob(os.path.join(JINXING, "[0-9][0-9]_*"))):
+            if not os.path.isdir(d):
+                continue
+            name = os.path.basename(d)
+            m = EP_RE.match(name)
+            if not m:
+                print(f"[跳过] 目录名无法解析: {name}", file=sys.stderr)
+                continue
+            ep, short = m.group(1), m.group(2)
+            srts = [p for p in glob.glob(os.path.join(d, "*.srt")) if "版" not in os.path.basename(p)]
+            if not srts:
+                print(f"[跳过] 没有主 SRT: {name}", file=sys.stderr)
+                continue
+            vids = [p for p in glob.glob(os.path.join(d, "*.mp4"))]
+            eps.append((ep, short, d, srts[0], vids[0] if vids else None, False))
     # 带前缀 tag（初01 等）：从 进行中/<片库> 找 MKV/MP4，音轨 Opus 需转 AAC
+    if tags and not os.path.isdir(JINXING):
+        print(f"[跳过] 教育片数据目录不存在: {JINXING}", file=sys.stderr)
+        return eps
     for tag in tags:
         m = re.match(r"^([史初高])(\d{2})$", tag)
         if not m:
