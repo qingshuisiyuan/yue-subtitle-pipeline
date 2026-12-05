@@ -375,7 +375,7 @@ def _ocr_frames(proc, tmp, fps, top, bot, w, scale, auto, workers, partial_path=
         if fails:
             log(f"OCR 警告：{len(fails)} 帧识别失败已跳过（如第 {min(fails)} 帧）")
         if proc.returncode not in (0, None):
-            raise RuntimeError(f"ffmpeg 抽帧失败（退出码 {proc.returncode}）：{video}")
+            raise RuntimeError(f"ffmpeg 抽帧失败（退出码 {proc.returncode}）")
         return [results[i] for i in sorted(results)]
     except Exception:
         proc.terminate()         # 中途出错别留孤儿 ffmpeg 占着临时目录
@@ -841,7 +841,7 @@ def process(job, args, asr):
     write_srt(cues, srt)
     if args.pinyin:
         # 默认不出：注音要等 WorkBuddy agent 定稿后再做，避免草稿 ASS 混进交接物
-        run([PY, os.path.join(ROOT, "add_pinyin.py"), srt, "--scheme", "gwping",
+        run([PY, os.path.join(ROOT, "脚本", "老教育片", "add_pinyin.py"), srt, "--scheme", "gwping",
              "--pos", args.pos])
 
     # 6) 对照报告

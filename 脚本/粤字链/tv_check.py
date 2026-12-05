@@ -140,7 +140,7 @@ def main():
         if not args.video:
             sys.exit("--asr 需要 --video")
         import importlib.util
-        spec = importlib.util.spec_from_file_location("tv_asr_win", os.path.join(ROOT, "tv_asr_win.py"))
+        spec = importlib.util.spec_from_file_location("tv_asr_win", os.path.join(ROOT, "脚本", "粤字链", "tv_asr_win.py"))
         m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(m)
         sys.argv = ["tv_asr_win", args.video, args.tag,
