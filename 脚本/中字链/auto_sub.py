@@ -873,18 +873,22 @@ def main():
                     help="多集时并行 OCR 的线程数（OCR 只占 ~35%% GPU，可 2–3 路；默认 3，1=关）")
     ap.add_argument("--tag-prefix", default="",
                     help="集号前缀（如 史/初/高），多个片库都从 01 编号时避免互相覆盖缓存")
+    ap.add_argument("--tag", default=None,
+                    help="显式指定缓存 tag（默认 tag-prefix+文件名前2字符；集号>99 的片名如 138_/139_ 前2字符相同，必须显式指定）")
     args = ap.parse_args()
 
     # 支持：集号 / 单个 mp4 / 任意文件夹（扫里面的 mp4）
+    def _tag(fn):
+        return args.tag or (args.tag_prefix + os.path.basename(fn)[:2])
+
     jobs, sel = [], set()
     for t in args.targets:
         if os.path.isdir(t):
             for f in sorted(os.listdir(t)):
                 if is_video(f):
-                    jobs.append((args.tag_prefix + os.path.basename(f)[:2],
-                                 os.path.join(t, f), os.path.abspath(t)))
+                    jobs.append((_tag(f), os.path.join(t, f), os.path.abspath(t)))
         elif os.path.isfile(t) and is_video(os.path.basename(t)):
-            jobs.append((args.tag_prefix + os.path.basename(t)[:2], os.path.abspath(t),
+            jobs.append((_tag(t), os.path.abspath(t),
                          os.path.dirname(os.path.abspath(t))))
         else:
             sel.add(t)
