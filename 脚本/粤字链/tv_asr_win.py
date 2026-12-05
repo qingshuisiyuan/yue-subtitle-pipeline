@@ -27,7 +27,7 @@ sys.path.insert(0, ROOT)
 from asr_yue import MODEL, Recognizer, extract_wav, read_wav  # noqa: E402
 
 WORK = os.path.join(ROOT, "港剧工作区")
-TMPROOT = os.path.join(ROOT, "_work", "tmp")   # 临时文件留在项目目录内
+TMPROOT = os.path.join(ROOT, "港剧工作区", "tmp")   # 临时文件留在项目目录内
 os.makedirs(TMPROOT, exist_ok=True)
 WIN = 3.0
 

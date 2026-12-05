@@ -24,7 +24,7 @@ for _p in (
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-TMPROOT = os.path.join(ROOT, "_work", "tmp")   # 临时文件留在项目目录内
+TMPROOT = os.path.join(ROOT, "港剧工作区", "tmp")   # 临时文件留在项目目录内
 os.makedirs(TMPROOT, exist_ok=True)
 sys.path.insert(0, ROOT)
 from build_videos import ffmpeg_burn  # noqa: E402

@@ -45,7 +45,7 @@ for _p in (
         sys.path.insert(0, _p)
 
 WORK = os.path.join(ROOT, "港剧工作区")
-TMPROOT = os.path.join(ROOT, "_work", "tmp")   # 临时文件留在项目目录内
+TMPROOT = os.path.join(ROOT, "港剧工作区", "tmp")   # 临时文件留在项目目录内
 os.makedirs(TMPROOT, exist_ok=True)
 MIN_SCORE = 0.55
 MIN_WHITE = 0.05     # 硬字幕的白字像素占比（叠在亮背景上时会掉到 0.1）

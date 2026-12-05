@@ -20,8 +20,8 @@ for _p in (
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-FINAL = os.path.join(ROOT, "_work", "final")
-PENDING = os.path.join(ROOT, "_work", "待校对")
+FINAL = os.path.join(ROOT, "港剧工作区", "final")
+PENDING = os.path.join(ROOT, "港剧工作区", "待校对")
 JINXING = os.path.join(ROOT, "进行中")
 MIN_DUR = 0.7
 

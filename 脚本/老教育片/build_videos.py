@@ -35,7 +35,7 @@ for _p in (
         sys.path.insert(0, _p)
 
 OUT_DIR = os.path.join(ROOT, "成品粤语字幕")
-TMPROOT = os.path.join(ROOT, "_work", "tmp")   # 临时文件留在项目目录内
+TMPROOT = os.path.join(ROOT, "港剧工作区", "tmp")   # 临时文件留在项目目录内
 os.makedirs(TMPROOT, exist_ok=True)
 JINXING = os.path.join(ROOT, "进行中")
 LIB_KEY = {"史": "學歷史", "初": "初小", "高": "高小"}

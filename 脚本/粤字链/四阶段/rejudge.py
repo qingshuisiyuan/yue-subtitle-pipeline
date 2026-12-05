@@ -16,7 +16,7 @@ for _p in (
         sys.path.insert(0, _p)
 
 PY = sys.executable
-TV = os.path.join(ROOT, '_work', 'tv')
+TV = os.path.join(ROOT, '脚本', '粤字链', '四阶段')
 tag = sys.argv[1]
 n = sys.argv[2] if len(sys.argv) > 2 else '4'
 env = dict(os.environ); env['PYTHONIOENCODING'] = 'utf-8'

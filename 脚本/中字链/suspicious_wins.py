@@ -52,7 +52,7 @@ def main():
     print(f"  已存 {out}")
     if args.run:
         video, tag = args.run
-        cmd = [sys.executable, os.path.join(ROOT, "tv_asr_win.py"), video, tag] + arglist.split()
+        cmd = [sys.executable, os.path.join(ROOT, "脚本", "粤字链", "tv_asr_win.py"), video, tag] + arglist.split()
         print("[运行] tv_asr_win.py ...")
         subprocess.run(cmd, check=True)
     return 0

@@ -34,7 +34,7 @@ for _p in (
         sys.path.insert(0, _p)
 
 WORK = os.path.join(ROOT, "港剧工作区")
-sys.path.insert(0, os.path.join(ROOT, "_work", "tv"))
+sys.path.insert(0, os.path.join(ROOT, "脚本", "粤字链", "四阶段"))
 try:
     import src_config as CFG
 except Exception:

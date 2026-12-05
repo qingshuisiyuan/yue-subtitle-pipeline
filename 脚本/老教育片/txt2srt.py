@@ -20,7 +20,7 @@ for _p in (
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-FINAL = os.path.join(ROOT, "_work", "final")
+FINAL = os.path.join(ROOT, "港剧工作区", "final")
 MIN_DUR = 0.7
 
 
@@ -71,7 +71,7 @@ def main():
                 f.write(f"{i}\n{ts(a)} --> {ts(b)}\n{txt}\n\n")
         print(f"[{ep}] {len(rows)} 条 -> {srt}")
         # 定稿出了，就把「待校对」卡片撤掉
-        pending = os.path.join(ROOT, "_work", "待校对")
+        pending = os.path.join(ROOT, "港剧工作区", "待校对")
         card = os.path.join(pending, f"{ep}.md")
         if os.path.exists(card):
             os.remove(card)

@@ -33,7 +33,7 @@ d1, d0 = dur(os.path.join(OUT,f'{tag}_广拼硬字幕.mp4')), dur(V)
 print(f'时长 成品={d1:.3f} 原片={d0:.3f} 差={d1-d0:+.3f}s')
 L = {x['i']:x for x in json.load(open(os.path.join(WK,'lines.json'),encoding='utf-8'))}
 ids = [i for i in (1, len(L)//4, len(L)//2, len(L)-5) if i in L]
-tmp = os.path.join(ROOT,'_work','tv',tag+'_check'); os.makedirs(tmp,exist_ok=True)
+tmp = os.path.join(ROOT,'港剧工作区','tmp',tag+'_check'); os.makedirs(tmp,exist_ok=True)
 # 成品是 H.264，-ss 前置即可秒取，无需硬解（硬解初始化反而更慢）。
 # 每帧打印进度：抽帧环节若静默，用户会以为卡死。
 n_frames = len(ids) * 2
