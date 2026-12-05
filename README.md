@@ -46,20 +46,20 @@ cd yue-subtitle-pipeline
 ```text
 读 AGENTS.md 并严格遵守。运行 python setup_env.py --yes 把本仓库配置到可用：
 缺依赖就 pip 装、没有 ffmpeg 就装、ASR 模型下载到 models/（约 3GB，国内走 hf-mirror 镜像），
-最后跑 python 环境自检.py，把 ALL READY 清单给我看，有 FAIL 就继续修到全过。
+最后跑 python 脚本/公共/环境自检.py，把 ALL READY 清单给我看，有 FAIL 就继续修到全过。
 ```
 
 **3. 第二句话：指定视频立刻开工**（agent 自动判断字幕类型、选对 SOP）
 
 ```text
 片源：<视频路径>，tag：<名字>。抽帧判断源片硬字幕类型，按对应 SOP 做完并交付：
-粤语粤字源片 → docs/SOP1_粤字转拼音.md；普通话中字源片 → docs/SOP2_中字转拼音.md。
+粤语粤字源片 → SOP1_粤字转拼音.md；普通话中字源片 → SOP2_中字转拼音.md。
 交付广拼/粤拼两版 ASS+MP4，质量闸门全清零才算完成。
 ```
 
 **4. agent 接管后的协作纪律**（已固化在 [AGENTS.md](AGENTS.md)，agent 会自动遵守）：
 
-- 抄字 agent 读 `prompt_chaoshi_v2.md`、zoom agent 读 `prompt_zoom_v2.md`、判稿 agent 读 `prompt_pangao_v2.md`
+- 抄字 agent 读 `规范/prompt_chaoshi_v2.md`、zoom agent 读 `规范/prompt_zoom_v2.md`、判稿 agent 读 `规范/prompt_pangao_v2.md`
 - ≤4 agent/阶段、只传规范文件路径不内联全文、派完静默等通知
 - 交付前三道质量闸门（漏字/读音/画面真值）+ final_lint 必须全部清零
 
@@ -89,69 +89,57 @@ flowchart TB
 
 **质量三道关**（交付前必须全部清零）：
 
-1. `tv_check.py` 漏字闸门 —— yue 字数 = 画面字数，少一字就少一拼音节
-2. `audit_final.py` 读音核对 —— 每个字的多音字读音逐个核对
-3. `check_truth.py --fix` 画面闸门 —— 定稿与画面真值账本逐行比对
-4. 外加 `final_lint.py` 总闸（ERROR 必须 0）
+1. `脚本/粤字链/tv_check.py` 漏字闸门 —— yue 字数 = 画面字数，少一字就少一拼音节
+2. `脚本/粤字链/audit_final.py` 读音核对 —— 每个字的多音字读音逐个核对
+3. `脚本/粤字链/四阶段/check_truth.py --fix` 画面闸门 —— 定稿与画面真值账本逐行比对
+4. 外加 `脚本/粤字链/final_lint.py` 总闸（ERROR 必须 0）
 
 ## 手动逐步执行（不想用 agent 也可以）
 
 ```bash
 PY=python
-# 本地听写（GPU 串行：OCR 与 ASR 不要同时跑）
-$PY tv_ocr.py <视频.mp4> --tag <tag> --workers 3   # 硬字幕 OCR cue
-$PY _work/tv/eprun.py <tag> fuse                   # OCR 融合 + 初步粤拼
-$PY _work/tv/eprun.py <tag> win                    # ASR 补虚词（逐窗进度）
-$PY _work/tv/eprun.py <tag> skip                   # 片头/名单检测 → 写 skip 区间
-$PY _work/tv/eprun.py <tag> triage --skip <起>-<止>  # 分诊+拼图
-$PY _work/tv/eprun.py <tag> truth N                # 合并账本+三向比对+切疑点
-$PY _work/tv/zoom_full.py <tag> <行号...>          # 疑难字放大核对 → apply_zoom
-# 判稿：手工或 agent 写 fixN.py（格式见 docs/定稿规范.md）
-$PY _work/tv/eprun.py <tag> final                  # 三道关+lint → ASS
-$PY _work/tv/eprun.py <tag> build                  # 压制两版 MP4
-$PY _work/tv/eprun.py <tag> deliver                # 验收+交付
+# 本地听写（GPU 串行：OCR 与 ASR 不要同时跑；gpu_lock 会自动互斥）
+$PY 脚本/粤字链/tv_ocr.py <视频.mp4> --tag <tag> --workers 3   # 硬字幕 OCR cue
+$PY 脚本/粤字链/eprun.py <tag> fuse                   # OCR 融合 + 初步粤拼
+$PY 脚本/粤字链/eprun.py <tag> win                    # ASR 补虚词（逐窗进度）
+$PY 脚本/粤字链/eprun.py <tag> skip                   # 片头/名单检测 → 写 skip 区间
+$PY 脚本/粤字链/eprun.py <tag> triage --skip <起>-<止>  # 分诊+拼图
+$PY 脚本/粤字链/eprun.py <tag> truth N                # 合并账本+三向比对+切疑点
+$PY 脚本/粤字链/四阶段/zoom_full.py <tag> <行号...>    # 疑难字放大核对 → apply_zoom
+# 判稿：手工或 agent 写 fixN.py（格式见 规范/定稿规范_完整版.md）
+$PY 脚本/粤字链/eprun.py <tag> final                  # 三道关+lint → ASS
+$PY 脚本/粤字链/eprun.py <tag> build                  # 压制两版 MP4
+$PY 脚本/粤字链/eprun.py <tag> deliver                # 验收+交付
 ```
 
-片源登记：在 `_work/tv/src_config.py` 加 5 行映射（视频路径 / 字幕带 y / 分辨率 / crop / 源片夹），
-换片源只改配置、不改脚本。
+片源登记：在 `脚本/公共/src_config.py` 加 5 行映射（视频路径 / 字幕带 y / 分辨率 / crop / 源片夹），
+或设环境变量 `YUE_VIDEO_ROOT` 指向片源根目录；换片源只改配置、不改脚本。
+
+**GPU 互斥已自动化**：`tv_ocr` / `tv_asr` / `tv_asr_win` / `auto_sub` / `tv_build` / `burn3` 入口都套了
+`脚本/公共/gpu_lock.py`（原子锁 + 显存/进程/残留/利用率五重判据 + 心跳防僵死）。
+查状态 `python 脚本/公共/gpu_lock.py`；应急跳过 `GPU_LOCK=0`。
 
 ## 仓库结构
 
 ```
 ├── AGENTS.md                  # AI agent 工作区常驻指令（铁律 + 派工纪律，模板）
+├── SOP1_粤字转拼音.md          # 源片自带粤语硬字幕（画面=真值）
+├── SOP2_中字转拼音.md          # 源片自带普通话中字（音频=真值，含老管线附录 A）
+├── 流程手册.md                 # 命令手册 + 效率纪律（唯一通用手册）
+├── 工作流程可视化.html          # 浏览器打开的可视化流程板
 ├── setup_env.py               # 一键配置：依赖/ffmpeg/ASR 模型 + 环境自检
-├── 环境自检.py                 # 一键环境自检
-├── auto_sub.py / check_av.py  # SOP2 听写管线：草稿 SRT + 画面中字参照 / 音画体检闸门
-├── suspicious_wins.py / merge_fix.py  # SOP2 可疑行细听窗口清单 / 合并定稿批 fix_partN.py
-├── txt2srt.py / build_videos.py   # SOP2 定稿行→SRT / NVENC 烧录
-├── ass3.py / burn3.py         # SOP2 方案C 三行注音：装配（拼音/粤字贴顶+解释贴中字上）/ 烧录
-├── tv_ocr.py                  # 硬字幕 OCR（字幕带检测/多帧投票/繁体模型）
-├── tv_fuse.py / ocr2yue.py    # OCR cue 融合 + 初步粤拼（含粤字保护的简繁归一）
-├── asr_yue.py / tv_asr*.py    # Qwen3-ASR 本地听写（静音切分/逐窗进度）
-├── annotate.py / add_pinyin.py# 粤拼注音 + 声调箭头（广拼/粤拼两版）
-├── tv_ass.py / tv_build.py    # ASS 生成 / NVENC 压制
-├── tv_check.py / audit_final.py / final_lint.py   # 质量闸门
-├── apply_fix.py / revise.py / prep_evidence.py    # 修正回写 / ASR 融合 / 证据包
-├── _work/tv/
-│   ├── eprun.py               # 单一起点运行器：eprun.py <tag> <step>
-│   ├── src_config.py          # 片源参数集中配置（换片源只改这里）
-│   ├── triage / sweep_frames / merge_truth / check_truth / split_suspicion …
-│   ├── split_zhongzi.py       # SOP2 切批助手（SRT/report/asr_win 按批切片）
-│   ├── merge_gloss.py         # SOP2 合并 gloss_partN.json 并校验命中定稿
-│   ├── zoom_full / select_zoom_v2 / apply_zoom    # zoom 流程
-│   ├── deliver.py / mine_quirks.py                # 交付 / 易错字挖掘
-│   ├── prompt_chaoshi_v2.md   # 抄字 agent 作业规范
-│   ├── prompt_zoom_v2.md      # zoom agent 作业规范
-│   ├── prompt_pangao_v2.md    # 判稿 agent 作业规范
-│   └── README.md              # 命令手册 + 效率纪律（唯一通用手册）
-├── docs/
-│   ├── SOP1_粤字转拼音.md      # 完整 SOP1（三道关原理 / 注释方案）
-│   ├── 定稿规范.md             # 判稿 agent 写 fix*.py 的规范
-│   ├── 工作流程可视化.html      # 浏览器打开的可视化流程板
-│   ├── screenshot.png          # 版式一·粤拼版演示
-│   ├── screenshot_guangpin.png # 版式一·广拼版演示
-│   └── screenshot_mandarin.png # 版式二·普通话源片演示
+├── 脚本/
+│   ├── 公共/                  # src_config 片源配置 · 环境自检 · check_av · gpu_lock
+│   ├── 粤字链/                # eprun 入口 + tv_ocr/asr/fuse/ass/build
+│   │   │                      #   + apply_fix/annotate/tv_check/audit_final/final_lint
+│   │   └── 四阶段/            # triage/sweep_frames/truth/zoom/judge/deliver 等
+│   ├── 中字链/                # auto_sub · suspicious_wins · split_zhongzi · merge_fix
+│   │                          #   · merge_gloss · ass3 · burn3
+│   └── 老教育片/              # add_pinyin · txt2srt · writeback_tag · build_videos
+├── 规范/                      # 4 份 agent 派工规范 + 定稿规范_完整版
+├── docs/                      # 三张成品演示截图
 └── 港剧工作区/
+    ├── README.md              # 数据目录说明
     ├── quirks_global.json     # 全局易错字账本（mine_quirks.py 产出）
     └── models/                # cht_rec.onnx 繁体 OCR 权重（Apache-2.0，已入库）
 ```
@@ -160,16 +148,21 @@ $PY _work/tv/eprun.py <tag> deliver                # 验收+交付
 
 | 文档 | 内容 |
 |---|---|
-| [docs/SOP1_粤字转拼音.md](docs/SOP1_粤字转拼音.md) | **SOP1**：源片自带粤语硬字幕（港剧/电影）。画面粤字 = 唯一文本真值，OCR+ASR 融合 + 三道关 |
-| [docs/SOP2_中字转拼音.md](docs/SOP2_中字转拼音.md) | **SOP2**：源片自带普通话中字（教育动画/粤音剧集）。音频 = 真值、画面中字仅参照；agent 定稿 + L3 交叉抽验 + 三行注音（方案C） |
-| [_work/tv/README.md](_work/tv/README.md) | 唯一通用手册：命令 + 配置 + 效率纪律（抽帧提速 / 进度输出 / agent 派工纪律） |
-| [docs/定稿规范.md](docs/定稿规范.md) | 判稿 agent 写 fix*.py 的格式与边界 |
-| [docs/工作流程可视化.html](docs/工作流程可视化.html) | 浏览器打开的可视化流程板 |
+| [SOP1_粤字转拼音.md](SOP1_粤字转拼音.md) | **SOP1**：源片自带粤语硬字幕（港剧/电影）。画面粤字 = 唯一文本真值，OCR+ASR 融合 + 三道关 |
+| [SOP2_中字转拼音.md](SOP2_中字转拼音.md) | **SOP2**：源片自带普通话中字（教育动画/粤音剧集）。音频 = 真值、画面中字仅参照；agent 定稿 + L3 交叉抽验 + 三行注音（方案C） |
+| [流程手册.md](流程手册.md) | 唯一通用手册：命令 + 配置 + 效率纪律（抽帧提速 / 进度输出 / agent 派工纪律 / GPU 互斥） |
+| [规范/定稿规范_完整版.md](规范/定稿规范_完整版.md) | 判稿 agent 写 fix*.py 的格式与边界 |
+| [规范/prompt_chaoshi_v2.md](规范/prompt_chaoshi_v2.md) | 抄字 agent 作业规范（画面真值账本） |
+| [规范/prompt_zoom_v2.md](规范/prompt_zoom_v2.md) | zoom agent 作业规范（疑难字放大核对） |
+| [规范/prompt_pangao_v2.md](规范/prompt_pangao_v2.md) | 判稿 agent 作业规范 |
+| [规范/prompt_zhongzi_agent.md](规范/prompt_zhongzi_agent.md) | SOP2 定稿/注释/L3 交叉抽验 agent 规范 |
+| [工作流程可视化.html](工作流程可视化.html) | 浏览器打开的可视化流程板 |
 | [AGENTS.md](AGENTS.md) | 给 AI 编码 agent 的工作区常驻指令模板 |
 
 ## 核心设计原则
 
-- **画面硬字幕 = 唯一文本真值 + 时间真值**。ASR 只补 OCR 读不出的虚词，永不覆盖画面实词。
+- **粤字链：画面硬字幕 = 唯一文本真值 + 时间真值**。ASR 只补 OCR 读不出的虚词，永不覆盖画面实词。
+- **中字链：音频 = 真值**，画面中字只作参照，冲突走 SOP2 降级链。**两条链铁律相反，开工先抽帧判断源片类型。**
 - **yue 字数 = 画面字数**：少一字就少一拼音节，用户一眼看穿。
 - **zh 译文必须人工翻译**：禁用外挂 SRT / 机翻。
 - **宁可漏注，不可错注**：注释密度每 3–4 句一处，拿不准就标 `?` 交 zoom 放大核对。

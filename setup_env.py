@@ -15,7 +15,7 @@ ASR_REPO = os.environ.get("ASR_HF_REPO", "Qwen/Qwen3-ASR-1.7B")
 PIP_MIRROR = "https://pypi.tuna.tsinghua.edu.cn/simple"  # pip 失败自动重试国内镜像
 
 CORE_IMPORTS = ["numpy", "cv2", "PIL", "rapidocr_onnxruntime", "onnxruntime",
-                "ToJyutping", "opencc", "transformers"]
+                "ToJyutping", "opencc", "transformers", "psutil"]
 
 def head(msg):
     print(f"\n=== {msg} ===", flush=True)
@@ -83,8 +83,8 @@ else:
 
 # 5) 环境自检
 head("5/5 环境自检")
-subprocess.run([PY, os.path.join(ROOT, "环境自检.py")])
+subprocess.run([PY, os.path.join(ROOT, "脚本", "公共", "环境自检.py")])
 
 print("\n=== 完成。下一步（在 agent 平台发送） ===")
-print(f'片源：<视频路径>，tag：<名字>。按 _work/tv/README.md 流程把它做成四层注音字幕，'
+print(f'片源：<视频路径>，tag：<名字>。按 流程手册.md 流程把它做成四层注音字幕，'
       f'字幕带自己抽帧量，交付广拼/粤拼两版 ASS+MP4，三道关+final_lint 清零。')

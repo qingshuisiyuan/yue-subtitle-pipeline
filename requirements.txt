@@ -8,3 +8,4 @@ rapidocr-onnxruntime
 onnxruntime>=1.17        # GPU 加速可改装 onnxruntime-gpu
 ToJyutping
 opencc-python-reimplemented
+psutil
